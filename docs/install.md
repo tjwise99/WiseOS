@@ -237,7 +237,7 @@ grep -rl "$(sudo cat /run/secrets-for-users/wise_password_hash)" /nix/store 2>/d
 
 **Connect the network first.** iwd's saved wifi credentials lived on the old root, which you
 reformatted — so this boot has no network until you re-add one. `dotfiles-provision` needs it (it
-runs `dotfiles/install`, which fetches asdf runtimes), and it is a `oneshot` that retries for 90 s
+runs `dotfiles/install`, which fetches mise runtimes), and it is a `oneshot` that retries for 90 s
 then gives up for good, so bring the network up promptly:
 
 ```sh
