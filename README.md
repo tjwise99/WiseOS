@@ -206,7 +206,7 @@ which **assigns** `PATH` rather than extending it. So anything a `shell:` step n
 `environment.systemPackages`; the unit's own `path` only covers `./install` itself and the clone.
 The symptom was `python3: command not found` from a unit whose PATH demonstrably contained it.
 
-**mise's prebuilt runtimes are binaries NixOS cannot run.** Its Node asks for `/lib64/ld-linux-x86-64.so.2`, which
+**mise's prebuilt runtimes are binaries NixOS cannot run.** mise's Node asks for `/lib64/ld-linux-x86-64.so.2`, which
 does not exist. `programs.nix-ld.enable` supplies a loader; its default library set already covers
 `libstdc++` and `libgcc`. Keeping mise rather than moving runtimes to Nix is deliberate — mise is
 what gives the laptop and the WSL box one pinned version, and migrating only this host breaks that

@@ -27,8 +27,7 @@
     # browser driving functionality
     playwright-driver.browsers
 
-    # Not pinned by mise. dotfiles' shell/env.sh puts mise's tool directories
-    # ahead of Nix, so a mise.toml that pins one of these wins inside its project.
+    # Precedence against mise's tools is set in dotfiles' README (Toolchain).
     gitleaks
     gh
     jq
