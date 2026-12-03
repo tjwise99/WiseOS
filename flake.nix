@@ -70,18 +70,23 @@
       # server-delivered client downloads its own and deletes the rest. When
       # they disagree, H.264 streams show no video (error 2012). Drop this once
       # nixos-26.05's discord loads the build the client downloads.
-      unstableOverlay = _final: prev: {
-        inherit
-          (import nixpkgs-unstable {
+      #
+      # claude-code's wrapper puts its alsa-lib on LD_LIBRARY_PATH, which every
+      # command it runs inherits. Unstable's alsa-lib needs a newer glibc than
+      # 26.05's nix-ld loader, so a prebuilt binary run under it (WiseKiosk's
+      # Playwright Chromium) fails to start. It takes 26.05's alsa-lib, which
+      # unstable's newer glibc loads.
+      unstableOverlay = _final: prev:
+        let
+          unstable = import nixpkgs-unstable {
             inherit (prev.stdenv.hostPlatform) system;
             config = { inherit allowUnfreePredicate; };
-          })
-          brave
-          claude-code
-          discord
-          vscode
-          ;
-      };
+          };
+        in
+        {
+          inherit (unstable) brave discord vscode;
+          claude-code = unstable.claude-code.override { inherit (prev) alsa-lib; };
+        };
 
       pkgs = import nixpkgs {
         inherit system;
