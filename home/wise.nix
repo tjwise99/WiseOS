@@ -27,9 +27,7 @@
     # browser driving functionality
     playwright-driver.browsers
 
-    # Also pinned by asdf in ~/.tool-versions, and shadowed by these: dotfiles'
-    # shell/env.sh puts Nix ahead of asdf. Dropping the asdf side waits on the
-    # WSL box running Home Manager.
+    # Precedence against mise's tools is set in dotfiles' README (Toolchain).
     gitleaks
     gh
     jq
@@ -41,8 +39,8 @@
     bitwarden-cli        # bw
 
     # Only the jupyter* entry points: the jupyter env also ships python and
-    # python3, which would shadow the uv interpreter in ~/.local/bin — this
-    # profile is ahead of it on PATH.
+    # python3, which would give a second interpreter that is not mise's, the one
+    # dotfiles installs for mason and scripts.
     (runCommand "jupyter-bin" { } ''
       mkdir -p $out/bin
       ln -s ${jupyter}/bin/jupyter* $out/bin/

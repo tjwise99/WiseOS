@@ -230,7 +230,7 @@ in
     noto-fonts-color-emoji
   ];
 
-  # The dotfiles-managed Python is a self-built asdf toolchain, not a Nix one, so
+  # The dotfiles-managed Python is mise's prebuilt interpreter, not a Nix one, so
   # its OpenSSL carries the upstream-default trust path — /etc/ssl/cert.pem —
   # which NixOS does not create (it ships /etc/ssl/certs/ca-certificates.crt
   # instead). With no SSL_CERT_FILE exported either, that Python falls back to the
@@ -291,7 +291,7 @@ in
   # First-boot provisioning: clone the dotfiles repo and run its installer once.
   #
   # Not a home.activation step — that runs inside home-manager-wise.service,
-  # which has TimeoutStartSec=5m, and asdf compiles rust and golang.
+  # which has TimeoutStartSec=5m, and the install builds gh-review with cargo.
   systemd.services.dotfiles-provision = {
     description = "Clone dotfiles and run its installer, once";
     wantedBy = [ "multi-user.target" ];

@@ -179,7 +179,7 @@ runs its `./install` once, guarded by `~/.dotfiles-provisioned`. A failure leave
 unwritten, so the next boot retries rather than the machine being stuck half-configured.
 
 It is a unit of its own rather than a `home.activation` step, because `home-manager-wise.service`
-has `TimeoutStartSec=5m` and asdf compiles Rust and Go — activation would be killed mid-build. It
+has `TimeoutStartSec=5m` and the install runs `mise install` and builds gh-review with cargo — activation would be killed mid-build. It
 clones over **HTTPS**, because a fresh machine has no SSH keys (`local/` is deliberately unsynced),
 which means `tools/sync.sh` cannot push until the remote is switched:
 
@@ -206,9 +206,9 @@ which **assigns** `PATH` rather than extending it. So anything a `shell:` step n
 `environment.systemPackages`; the unit's own `path` only covers `./install` itself and the clone.
 The symptom was `python3: command not found` from a unit whose PATH demonstrably contained it.
 
-**asdf ships binaries NixOS cannot run.** Its Node asks for `/lib64/ld-linux-x86-64.so.2`, which
+**mise's prebuilt runtimes are binaries NixOS cannot run.** mise's Node asks for `/lib64/ld-linux-x86-64.so.2`, which
 does not exist. `programs.nix-ld.enable` supplies a loader; its default library set already covers
-`libstdc++` and `libgcc`. Keeping asdf rather than moving runtimes to Nix is deliberate — asdf is
+`libstdc++` and `libgcc`. Keeping mise rather than moving runtimes to Nix is deliberate — mise is
 what gives the laptop and the WSL box one pinned version, and migrating only this host breaks that
 parity.
 
