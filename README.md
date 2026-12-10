@@ -5,9 +5,9 @@ NixOS and Home Manager configuration for two ThinkPads — `wise-laptop` (E15, I
 the runbook in [`docs/install.md`](docs/install.md).
 
 `nixos-rebuild build-vm` boots a host's full system config in QEMU from the same flake, so a change
-can be proved in a VM before it reaches the metal. Each host's `hardware-configuration.nix` is
-written by `nixos-generate-config` with `/dev/disk/by-uuid/` devices, which `just check-privacy`
-rejects; reduce them to labels before committing it.
+can be proved in a VM before it reaches the metal. `just install-host` puts a host onto new hardware
+from an existing machine in one command, and `tests/install-host-vm.sh` proves that end to end
+without any.
 
 ## Why this is not in `dotfiles`
 
@@ -39,8 +39,9 @@ argument for cohousing is atomic commits when a package moves from `packages/man
 | `home/wise.nix`        | Home Manager userland — both laptops and the WSL box               |
 | `hosts/common.nix`     | The system both laptops share                                      |
 | `hosts/secrets.yaml`   | The encrypted secrets both laptops decrypt                         |
-| `hosts/<host>/`        | One laptop: its hostname, quirks, and the hardware file the installer regenerates |
-| `justfile`, `scripts/` | The checks, and `just verify` — the one recipe CI runs             |
+| `hosts/<host>/`        | One laptop: its hostname, quirks, hardware file, and (P14s) its disko `disk.nix` |
+| `justfile`, `scripts/` | The checks, `just verify` — the one recipe CI runs — and `just install-host` |
+| `tests/`               | Fixtures for the checks, and the install's end-to-end VM test      |
 
 ## The outputs
 
@@ -125,10 +126,12 @@ install is where the real path runs, verified in `docs/install.md` before the re
 
 ## Installing on metal
 
-[`docs/install.md`](docs/install.md) is the runbook: the disk layout and the
-`nixos`/`BOOT`/`home`/`swap` labels the config names, copying the old laptop's home across, placing
-the age key, the first-boot verification that the password decrypted without reaching the store,
-and committing the host's generated hardware file.
+`just install-host <host> root@<address>`, run from this checkout on an existing machine, installs a
+host onto one booted from the stock NixOS installer: it partitions from the host's `disk.nix` with
+disko, copies the home across, builds and installs with nixos-anywhere, places the age key, writes
+the generated hardware file (no filesystems) back into this checkout, and checks the account's
+password landed. [`docs/install.md`](docs/install.md) is the runbook around it — firmware, the two
+lines typed on the installer, and first boot.
 
 ## Home Manager owns packages, not files
 

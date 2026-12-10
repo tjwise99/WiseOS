@@ -34,3 +34,7 @@ check-recipes:
 
 [doc('Everything CI runs. CI runs this recipe, so the two cannot drift')]
 verify: check-recipes check-privacy check-secrets check-sops check-lint check-eval
+
+[doc('Install a host over SSH onto a machine booted from the NixOS installer — e.g. just install-host wise-p14s root@<address>')]
+install-host host target *args:
+    nix run .#install-host -- {{host}} {{target}} {{args}}

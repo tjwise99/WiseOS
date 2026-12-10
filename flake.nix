@@ -37,9 +37,16 @@
       url = "github:NixOS/nixos-hardware";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Declarative partitioning: a host's disk layout is Nix, applied by
+    # nixos-anywhere at install and mounted from the same file afterwards.
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { nixpkgs, nixpkgs-unstable, home-manager, sops-nix, nixos-hardware, ... }:
+  outputs = { nixpkgs, nixpkgs-unstable, home-manager, sops-nix, nixos-hardware, disko, ... }:
     let
       system = "x86_64-linux";
       # One list, reaching both outputs. They take it by different routes:
@@ -155,7 +162,16 @@
         wise-p14s = nixosHost [
           ./hosts/wise-p14s
           nixos-hardware.nixosModules.lenovo-thinkpad-p14s-amd-gen3
+          disko.nixosModules.disko
         ];
+      };
+
+      # `just install-host` — installs a host over SSH onto a machine booted
+      # from the stock NixOS installer. writeShellApplication shellchecks it.
+      packages.${system}.install-host = pkgs.writeShellApplication {
+        name = "install-host";
+        runtimeInputs = with pkgs; [ nixos-anywhere gum rsync openssh sops git coreutils gnugrep ];
+        text = builtins.readFile ./scripts/install-host.sh;
       };
     };
 }
