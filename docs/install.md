@@ -1,10 +1,10 @@
 # Installing a host on metal
 
 One command on the old laptop installs a host onto a machine booted from the stock NixOS installer:
-`just install-host`. It partitions the disk from the host's disko layout, copies your home across,
-builds the system on the old laptop and streams it over, places the sops age key, writes the
-host's hardware file back into this checkout, and proves the account got its password before it
-reboots. Written for `wise-p14s` (ThinkPad P14s Gen 3, AMD); another host needs a `disk.nix` beside
+`just install-host`. It partitions the disk from the host's disko layout, builds the system on the
+old laptop and streams it over with the sops age key and your saved wifi networks, writes the
+host's hardware file back into this checkout, proves the passwords landed, and copies your home
+across. Written for `wise-p14s` (ThinkPad P14s Gen 3, AMD); another host needs a `disk.nix` beside
 its `default.nix` and disko in its module list in `flake.nix`.
 
 The end state: the laptop boots NixOS, the `wise` account logs in with a password that was never
@@ -21,9 +21,11 @@ would refuse to start the installed system. In the firmware setup (F1 at power-o
 the keyring, `~/dotfiles` and its unsynced `local/`, `~/code`, browser and Claude state, and the age
 key at `~/.config/sops/age/keys.txt`. Only `~/.cache` is left behind; apps rebuild it.
 
+**Your wifi comes across too.** iwd's saved networks in `/var/lib/iwd` travel with the install
+(read with `sudo` on the old laptop), never through this repo.
+
 **What does not come across.** Docker's images and volumes live under `/var/lib/docker` on the old
-root, not in `/home`; rebuild what you need. Wifi networks iwd has saved live in `/var/lib/iwd`, so
-the first boot needs one re-added.
+root, not in `/home`; rebuild what you need.
 
 **Your login password** is in `hosts/secrets.yaml`, encrypted, and shared by every host. To change
 it before installing:
@@ -59,7 +61,7 @@ GitHub already holds for you:
 
 ```sh
 sudo mkdir -p /root/.ssh
-curl -sL https://github.com/tjwise99.keys | sudo tee /root/.ssh/authorized_keys
+curl -fsSL https://github.com/tjwise99.keys | sudo tee /root/.ssh/authorized_keys
 ip -brief address          # the address for the next step
 ```
 
@@ -73,21 +75,23 @@ then from this checkout:
 just install-host wise-p14s root@<address>
 ```
 
-It shows the target's machine, memory and disk, and erases nothing until you type the host's name.
-Then, each step reported as it goes:
+It refuses any machine that is not running the NixOS installer, shows the target's machine, memory
+and disk, and erases nothing until you type the host's name. Then, each step reported as it goes:
 
 1. **Partition** the disk from `disk.nix`, mount it at `/mnt`, and write the machine's
    `hardware-configuration.nix` — kernel modules and CPU, no filesystems — into
    `hosts/wise-p14s/` in this checkout.
-2. **Copy your home** into `/mnt/home/wise` with rsync. The files keep uid 1000 and gid 100, which
+2. **Build** the system here — most of it is already in this laptop's store — stream it over, place
+   the age key at `/var/lib/sops-nix/key.txt` and the wifi networks in `/var/lib/iwd`, and run
+   `nixos-install`.
+3. **Check** that `wise` and `root` got their password hash. root shares wise's password.
+4. **Copy your home** into `/mnt/home/wise` with rsync. The files keep uid 1000 and gid 100, which
    are `wise` and `users` on the new system, so nothing needs `chown`.
-3. **Build** the system here — most of it is already in this laptop's store — stream it over, place
-   the age key at `/var/lib/sops-nix/key.txt`, and run `nixos-install`.
-4. **Check** that `wise` got a password hash, then reboot.
+5. **Reboot**, when you say so.
 
-The new system has no root password: `root` is reached through `sudo` as `wise`.
-
-If it stops partway, fix the cause and run it again; it starts over from partitioning.
+The home goes last, so if the copy stops, the system is already installed: the script prints the
+one `rsync` that resumes it. A failure before that is fixed by running the command again, which
+starts over from partitioning.
 
 ## First boot
 
@@ -100,12 +104,7 @@ grep -rl "$(sudo cat /run/secrets-for-users/wise_password_hash)" /nix/store 2>/d
   && echo "LEAKED INTO STORE" || echo "not in store: good"
 ```
 
-**Connect the network.** iwd's saved networks stayed on the old laptop:
-
-```sh
-iwctl station wlan0 connect <SSID>     # or plug in ethernet
-```
-
+The wifi networks this laptop knew are already saved, so the network comes up by itself.
 `dotfiles-provision` finds `~/dotfiles` and its `~/.dotfiles-provisioned` marker in the copied home,
 so it skips the install and only restarts i3. Everything else that lives in your home — SSH keys,
 the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
@@ -137,5 +136,8 @@ hand — iterating on a suspend or display problem is far cheaper from there.
 `tests/install-host-vm.sh <installer.iso>` runs the whole of `just install-host` against a QEMU
 machine booted from that ISO, on an NVMe disk sized like the P14s's, with a small test home and a
 throwaway copy of this checkout. It hands the installer your SSH key through an SMBIOS credential
-instead of the `curl` above, checks the generated hardware file carries no filesystems, lets the
-installed disk boot, and leaves a screenshot of it.
+instead of the `curl` above, and checks: the generated hardware file has no filesystems and passes
+`check-lint`; the home landed without `.cache` and owned `1000:100`; the age key and wifi networks
+are in place. It then boots the installed disk — the copy adds an sshd for the test — and checks
+the system reached `running`, Home Manager activated over the copied home's stale links, and
+`/home` is the home partition, and leaves a screenshot.

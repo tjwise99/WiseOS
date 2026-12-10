@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# End to end for `just install-host`, with no hardware: boot a NixOS installer
-# ISO in QEMU on an NVMe disk sized like the P14s's, hand its root this user's
+# End to end for `just install-host`, with no hardware. Boots a NixOS installer
+# ISO in QEMU on an NVMe disk sized like the P14s's, hands its root this user's
 # SSH key through an SMBIOS credential (which the installer's sshd provisions),
-# install a host into it from a throwaway copy of this checkout with a small
-# test home, then let it boot the installed disk and screenshot the result.
+# and installs a host into it from a throwaway copy of this checkout with a
+# small test home. Then it checks what landed on the disk, boots it, and checks
+# the running system over SSH — the copy adds an sshd and this user's key to the
+# host, for this test only — and screenshots it.
+#
+# The test home carries this machine's Home Manager state links, which point
+# into a store the new machine does not have, so first activation meets them
+# just as it will with a real copied home.
 #
 # usage: tests/install-host-vm.sh <installer.iso> [host]
 # KEEP=1 leaves the VM running and the work directory in place.
@@ -21,12 +27,28 @@ qmp="${XDG_RUNTIME_DIR:-/tmp}/install-host-vm-$$.qmp"
 
 cleanup() {
     if [ -z "${KEEP:-}" ]; then
-        [ -f "$work/qemu.pid" ] && kill "$(cat "$work/qemu.pid")" 2>/dev/null || true
-        rm -rf "$work/disk.qcow2" "$work/vars.fd" "$work/repo" "$work/home" "$qmp"
+        if [ -f "$work/qemu.pid" ]; then kill "$(cat "$work/qemu.pid")" 2>/dev/null || true; fi
+        rm -rf "${work:?}/disk.qcow2" "${work:?}/vars.fd" "${work:?}/repo" "${work:?}/home" "$qmp"
     fi
     echo "work directory: $work"
 }
 trap cleanup EXIT
+
+fail() { echo "FAIL: $*" >&2; exit 1; }
+pass() { echo "ok: $*"; }
+vm() {
+    local user=$1
+    shift
+    ssh -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+        -o ConnectTimeout=2 -o BatchMode=yes "$user@127.0.0.1" "$@"
+}
+wait_for() {
+    for _ in $(seq 120); do
+        vm "$1" true 2>/dev/null && return 0
+        sleep 5
+    done
+    fail "no SSH as $1 after 10 minutes"
+}
 
 ovmf=$(nix build --no-link --print-out-paths "$pin#OVMF.fd")
 qemu=$(nix build --no-link --print-out-paths "$pin#qemu_kvm")/bin/qemu-system-x86_64
@@ -46,29 +68,63 @@ install -m 644 "$ovmf/FV/OVMF_VARS.fd" "$work/vars.fd"
     -qmp unix:"$qmp",server,nowait \
     -daemonize -pidfile "$work/qemu.pid"
 
-echo "waiting for the installer's sshd"
-for _ in $(seq 120); do
-    ssh -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
-        -o ConnectTimeout=2 -o BatchMode=yes root@127.0.0.1 true 2>/dev/null && break
-    sleep 5
-done
-
-mkdir -p "$work/home/.config/test" "$work/home/.cache"
+mkdir -p "$work/home/.config/test" "$work/home/.cache" "$work/home/dotfiles/.git" "$work/home/.local/state"
 echo kept >"$work/home/.config/test/kept"
 echo dropped >"$work/home/.cache/dropped"
+touch "$work/home/.dotfiles-provisioned"
+for state in home-manager nix; do
+    if [ -e "$HOME/.local/state/$state" ]; then cp -a "$HOME/.local/state/$state" "$work/home/.local/state/"; fi
+done
 
 rsync -a --exclude=/result "$repo/" "$work/repo/"
+cat >"$work/repo/hosts/$host/test-access.nix" <<EOF
+{
+  services.openssh.enable = true;
+  users.users.wise.openssh.authorizedKeys.keys = [ "$pubkey" ];
+}
+EOF
+sed -i 's|^  imports = \[$|  imports = [ ./test-access.nix|' "$work/repo/hosts/$host/default.nix"
+grep -q test-access.nix "$work/repo/hosts/$host/default.nix" || fail "could not add test access to the host"
+git -C "$work/repo" add "hosts/$host/test-access.nix"
+
+echo "waiting for the installer's sshd"
+wait_for root
+
 (cd "$work/repo" && nix run .#install-host -- "$host" root@127.0.0.1 --port "$port" --home "$work/home" --yes)
 
 hwfile="$work/repo/hosts/$host/hardware-configuration.nix"
-if grep -q -e 'fileSystems' -e 'by-uuid' -e 'swapDevices' "$hwfile"; then
-    echo "FAIL: generated hardware file carries filesystems" >&2
-    exit 1
-fi
-echo "ok: hardware file generated without filesystems"
+if grep -q -e fileSystems -e by-uuid -e swapDevices "$hwfile"; then fail "the hardware file carries filesystems"; fi
+(cd "$work/repo" && bash scripts/check-lint.sh >/dev/null) || fail "the generated hardware file fails check-lint"
+pass "hardware file generated without filesystems, lint clean"
 
-echo "waiting for the installed system to boot"
-sleep 90
+[ "$(vm root cat /mnt/home/wise/.config/test/kept)" = kept ] || fail "home file missing"
+if vm root test -e /mnt/home/wise/.cache/dropped; then fail ".cache was copied"; fi
+[ "$(vm root stat -c %u:%g /mnt/home/wise)" = 1000:100 ] || fail "home not owned 1000:100"
+[ "$(vm root stat -c %a:%U /mnt/var/lib/sops-nix/key.txt)" = 600:root ] || fail "age key not root 600"
+want=$(sudo ${SUDO_ASKPASS:+-A} find /var/lib/iwd -maxdepth 1 -type f 2>/dev/null | wc -l)
+got=$(vm root "find /mnt/var/lib/iwd -maxdepth 1 -type f 2>/dev/null | wc -l")
+[ "$want" = "$got" ] || fail "wifi networks: $got on the target, $want here"
+pass "home copied without .cache, owned 1000:100; age key and $got wifi network(s) placed"
+
+vm root "nohup sh -c 'sleep 2; reboot' >/dev/null 2>&1 &"
+sleep 10
+echo "waiting for the installed system"
+wait_for wise
+[ "$(vm wise hostname)" = "$host" ] || fail "booted something other than $host"
+state=$(vm wise systemctl is-system-running --wait || true)
+if [ "$state" != running ]; then
+    for unit in $(vm wise systemctl --failed --no-legend --plain | cut -d' ' -f1); do
+        echo "--- $unit" >&2
+        vm wise journalctl -b -u "$unit" --no-pager -n 40 >&2 || true
+    done
+    fail "system is $state"
+fi
+[ "$(vm wise systemctl show home-manager-wise -p Result --value)" = success ] || fail "home-manager activation failed"
+[ "$(vm wise cat .config/test/kept)" = kept ] || fail "home file missing after boot"
+[ "$(vm wise findmnt -no LABEL /home)" = home ] || fail "/home is not the home partition"
+pass "booted $host: system running, home-manager activated, home mounted"
+
+sleep 20
 shot="$work/booted.png"
 printf '%s\n' '{"execute":"qmp_capabilities"}' \
     "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$shot\",\"format\":\"png\"}}" |

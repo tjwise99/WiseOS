@@ -2,11 +2,15 @@
 # Install one of this flake's hosts onto a machine booted from the stock NixOS
 # installer, from this machine, over SSH:
 #
-#   1. partition with the host's disko layout, and write its hardware file
+#   1. refuse anything that is not a NixOS installer, then ask before erasing;
+#   2. partition with the host's disko layout, and write its hardware file
 #      (nixos-generate-config --no-filesystems) into this checkout;
-#   2. copy a home directory into the new /home/wise;
-#   3. build the system here, stream it over, place the sops age key, install;
-#   4. prove the account got its password, then reboot.
+#   3. build the system here, stream it over, place the sops age key and this
+#      machine's saved wifi networks, install, and prove the passwords landed;
+#   4. copy a home directory into the new /home/wise, then offer to reboot.
+#
+# The home goes last so a failed copy leaves an installed system and resumes
+# with one rsync rather than a reinstall.
 #
 # Run through `just install-host`; flake.nix packages it with its tools.
 set -euo pipefail
@@ -19,7 +23,7 @@ usage: install-host <host> <user@address> [--port N] [--home DIR] [--yes]
   <user@address>  the installer, reachable over SSH as root
   --port N        SSH port (default 22)
   --home DIR      home directory to copy in (default: $HOME)
-  --yes           do not ask before erasing the disk or rebooting
+  --yes           erase without asking, and leave the reboot to the caller
 EOF
     exit 2
 }
@@ -69,14 +73,37 @@ hashes=$(SOPS_AGE_KEY_FILE=$age_key sops -d "$repo/hosts/secrets.yaml" | grep -c
 ok "it does"
 
 step "Looking at the target"
+remote true || die "cannot reach root@$address on port $port"
+# shellcheck disable=SC2016 # VARIANT_ID expands on the target
+remote '. /etc/os-release && [ "${VARIANT_ID:-}" = installer ]' ||
+    die "root@$address is not running the NixOS installer — refusing to touch it"
+remote "[ -b $disk ]" || die "root@$address has no $disk"
 facts=$(remote "
     printf 'machine  %s %s\n' \"\$(cat /sys/class/dmi/id/sys_vendor)\" \"\$(cat /sys/class/dmi/id/product_version)\"
     printf 'memory   %s\n' \"\$(free -h | awk '/^Mem:/ { print \$2 }')\"
-    lsblk -dno NAME,SIZE,MODEL $disk | awk '{ printf \"disk     /dev/%s\", \$1; \$1 = \"\"; print }'
-") || die "cannot reach root@$address on port $port, or $disk is not there"
-home_size=$(du -sh --exclude=./.cache "$home" | cut -f1)
+    printf 'disk     %s\n' \"\$(lsblk -dno SIZE,MODEL $disk)\"
+")
+home_size=$(du -sh --exclude="$home/.cache" "$home" | cut -f1)
 
-title "$(gum style --bold "Install $host")" "" "$facts" "home     $home ($home_size, without .cache)" "" \
+extra=$(mktemp -d)
+trap 'rm -rf "$extra"' EXIT
+install -D -m 600 "$age_key" "$extra/var/lib/sops-nix/key.txt"
+
+# iwd keeps each saved network as a root-only file named for its SSID. They
+# travel in the install's extra files, never through this repo.
+wifi=0
+if [ -d /var/lib/iwd ]; then
+    # One sudo, so one password prompt. Owned by this user here; the install
+    # unpacks them as root, modes kept.
+    # shellcheck disable=SC2016 # $1 and $2 expand in the sudo shell
+    sudo ${SUDO_ASKPASS:+-A} sh -c 'cp -a /var/lib/iwd "$1/var/lib/" && chown -R "$2" "$1/var/lib/iwd"' \
+        _ "$extra" "$(id -u):$(id -g)"
+    wifi=$(find "$extra/var/lib/iwd" -maxdepth 1 -type f | wc -l)
+fi
+
+title "$(gum style --bold "Install $host")" "" "$facts" \
+    "home     $home ($home_size, without .cache)" \
+    "wifi     $wifi saved network(s) from this machine" "" \
     "$(gum style --foreground 1 "Everything on $disk will be erased.")"
 
 if [ -z "$assume_yes" ]; then
@@ -86,33 +113,37 @@ fi
 
 step "Partitioning $disk and reading the hardware"
 nixos-anywhere --flake "$flake" --target-host "root@$address" -p "$port" \
-    --phases kexec,disko \
+    --phases disko \
     --generate-hardware-config nixos-generate-config "$hwfile"
+# nixos-generate-config declares a pkgs argument it never uses, which deadnix
+# (and so `just verify`) rejects.
+deadnix --edit "$hwfile"
 ok "partitioned and mounted at /mnt; hardware written to hosts/$host/hardware-configuration.nix"
-
-step "Copying $home"
-rsync -aHAX --numeric-ids --info=progress2 --exclude=/.cache/ \
-    -e "ssh ${ssh_opts[*]}" "$home/" "root@$address:/mnt/home/wise/"
-ok "home copied"
-
-extra=$(mktemp -d)
-trap 'rm -rf "$extra"' EXIT
-install -D -m 600 "$age_key" "$extra/var/lib/sops-nix/key.txt"
 
 step "Building $host here and installing it"
 nixos-anywhere --flake "$flake" --target-host "root@$address" -p "$port" \
     --phases install --extra-files "$extra"
-ok "installed"
+ok "installed, with the age key and $wifi wifi network(s)"
 
-step "Checking the account got its password"
-hash=$(remote "nixos-enter --root /mnt -c 'getent shadow wise'" | cut -d: -f2)
-# shellcheck disable=SC2016 # $y$ is yescrypt's literal prefix
-case $hash in
-    '$y$'*) ok "wise has a password hash" ;;
-    *) die "wise's password did not land (shadow field '$hash') — fix it with: ssh root@$address nixos-enter --root /mnt -c 'passwd wise'" ;;
-esac
+step "Checking the accounts got their password"
+for account in wise root; do
+    hash=$(remote "nixos-enter --root /mnt -c 'getent shadow $account'" | cut -d: -f2)
+    # shellcheck disable=SC2016 # $y$ is yescrypt's literal prefix
+    case $hash in
+        '$y$'*) ok "$account has a password hash" ;;
+        *) die "$account's password did not land (shadow field '$hash') — set it with: ssh root@$address nixos-enter --root /mnt -c 'passwd $account'" ;;
+    esac
+done
 
-if [ -n "$assume_yes" ] || gum confirm "Reboot into $host now?"; then
+step "Copying $home"
+copy=(rsync -aHAX --numeric-ids --info=progress2 --exclude=/.cache/
+    -e "ssh ${ssh_opts[*]}" "$home/" "root@$address:/mnt/home/wise/")
+"${copy[@]}" || die "the copy stopped; the system is installed, so resume it with: ${copy[*]}"
+ok "home copied"
+
+if [ -n "$assume_yes" ]; then
+    ok "installed; not rebooting (--yes leaves that to the caller)"
+elif gum confirm "Reboot into $host now?"; then
     remote "nohup sh -c 'sleep 2; reboot' >/dev/null 2>&1 &"
     ok "rebooting"
 fi

@@ -41,8 +41,8 @@ in
 
   # Secrets encrypted at rest in secrets.yaml, decrypted at activation into
   # /run — never into the world-readable /nix/store (issue #4). The private key
-  # is placed out of band, once, at install time: docs/install.md copies it to
-  # the keyFile path below before nixos-install, so the very first boot can
+  # is placed out of band, once, at install time: `just install-host` copies it
+  # to the keyFile path below before nixos-install, so the very first boot can
   # decrypt. The same admin key encrypts the repo from ~/.config/sops/age.
   sops = {
     defaultSopsFile = ./secrets.yaml;
@@ -53,8 +53,8 @@ in
     # to read it. The VM does not carry this secret at all (see vmVariant): it
     # could, over a stage-1 9p share of the host key, but that would pin this
     # public config to one host's key path for a one-time check. The path is
-    # proven instead during the metal install, which docs/install.md verifies
-    # before the irreversible reboot.
+    # proven instead during the metal install, which `just install-host` checks
+    # before it reboots.
     secrets.wise_password_hash.neededForUsers = true;
   };
 
@@ -199,6 +199,13 @@ in
         config.sops.secrets.wise_password_hash.path;
   };
 
+  # root shares wise's password, so a console login still works when wise is
+  # locked out. Like wise's, it is written when the account is created — at
+  # install — and the same mkIf drops it in the VM.
+  users.users.root.hashedPasswordFile =
+    lib.mkIf (config.sops.secrets ? wise_password_hash)
+      config.sops.secrets.wise_password_hash.path;
+
   fonts.packages = with pkgs; [
     nerd-fonts.jetbrains-mono   # polybar's glyphs and alacritty both name it
     dejavu_fonts
@@ -311,8 +318,10 @@ in
       # has, which is the wrong one; restart redoes the config search.
       #
       # Addressed by socket rather than DISPLAY so it needs no X authority. No
-      # session means no socket, and this is then a no-op.
-      sock="$(ls -t /run/user/$(id -u)/i3/ipc-socket.* 2>/dev/null | head -1)"
+      # session means no socket, and this is then a no-op — `|| true`, because
+      # the unit runs under set -e and a failed glob would otherwise fail it on
+      # every boot that reaches the greeter first.
+      sock="$(ls -t /run/user/$(id -u)/i3/ipc-socket.* 2>/dev/null | head -1 || true)"
       if [ -n "$sock" ]; then
         I3SOCK="$sock" i3-msg restart >/dev/null 2>&1 || true
       fi

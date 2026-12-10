@@ -170,7 +170,7 @@
       # from the stock NixOS installer. writeShellApplication shellchecks it.
       packages.${system}.install-host = pkgs.writeShellApplication {
         name = "install-host";
-        runtimeInputs = with pkgs; [ nixos-anywhere gum rsync openssh sops git coreutils gnugrep ];
+        runtimeInputs = with pkgs; [ nixos-anywhere gum rsync openssh sops git coreutils gnugrep findutils deadnix ];
         text = builtins.readFile ./scripts/install-host.sh;
       };
     };
