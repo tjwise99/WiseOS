@@ -10,7 +10,7 @@
 #
 # This is a backstop and fails open by construction: a denylist cannot see a
 # shape nobody listed. Secrets that belong encrypted now have that structural
-# control — sops-nix, in hosts/wise-laptop/secrets.yaml, decrypted at activation
+# control — sops-nix, in hosts/secrets.yaml, decrypted at activation
 # and never written to the store — and check-sops asserts those files are fully
 # encrypted rather than trusting they are. What backs this backstop is a secret
 # having a correct home to be in; this scan still catches a loose hash typed

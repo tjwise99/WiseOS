@@ -63,6 +63,6 @@ eval_group() {
 }
 
 eval_group homeConfigurations activationPackage.drvPath 1
-eval_group nixosConfigurations config.system.build.toplevel.drvPath 1
+eval_group nixosConfigurations config.system.build.toplevel.drvPath 2
 
 exit "$status"

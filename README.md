@@ -1,15 +1,13 @@
 # WiseOS
 
-NixOS and Home Manager configuration for the laptop. It now runs on bare metal, having replaced the
-install it was built and tested against; that migration is the runbook in
-[`docs/install.md`](docs/install.md).
+NixOS and Home Manager configuration for two ThinkPads — `wise-laptop` (E15, Intel) and `wise-p14s`
+(P14s Gen 3, AMD) — and the Home Manager userland of a WSL box. Putting a host onto a wiped disk is
+the runbook in [`docs/install.md`](docs/install.md).
 
-The layout was designed so nothing had to wait for a NixOS machine to exist, and that property still
-earns its keep: `nixos-rebuild build-vm` boots the full system config in QEMU from the same flake, so
-a change can be proved in a VM before it reaches the metal. The one host-specific file,
-`hosts/wise-laptop/hardware-configuration.nix`, is written by `nixos-generate-config` with
-`/dev/disk/by-uuid/` devices, which `just check-privacy` rejects; reduce them to labels, as the
-placeholder does, before committing it.
+`nixos-rebuild build-vm` boots a host's full system config in QEMU from the same flake, so a change
+can be proved in a VM before it reaches the metal. Each host's `hardware-configuration.nix` is
+written by `nixos-generate-config` with `/dev/disk/by-uuid/` devices, which `just check-privacy`
+rejects; reduce them to labels before committing it.
 
 ## Why this is not in `dotfiles`
 
@@ -37,25 +35,28 @@ argument for cohousing is atomic commits when a package moves from `packages/man
 
 | Path                   | Contents                                                           |
 | ---------------------- | ------------------------------------------------------------------ |
-| `flake.nix`            | Inputs and the two outputs, sharing one nixpkgs pin                |
-| `home/wise.nix`        | Home Manager userland — the NixOS laptop and the WSL box           |
-| `hosts/wise-laptop/`   | The system config, and the hardware file the installer regenerates |
+| `flake.nix`            | Inputs and the outputs, sharing one nixpkgs pin                    |
+| `home/wise.nix`        | Home Manager userland — both laptops and the WSL box               |
+| `hosts/common.nix`     | The system both laptops share                                      |
+| `hosts/secrets.yaml`   | The encrypted secrets both laptops decrypt                         |
+| `hosts/<host>/`        | One laptop: its hostname, quirks, and the hardware file the installer regenerates |
 | `justfile`, `scripts/` | The checks, and `just verify` — the one recipe CI runs             |
 
-## The two outputs
+## The outputs
 
-The NixOS laptop and the WSL home config, both evaluating against the same `nixpkgs`, so what is
-proved in one is true in the other.
+The two laptops and the WSL home config, all evaluating against the same `nixpkgs`, so what is
+proved in one is true in the others. `wise-p14s` adds nixos-hardware's
+`lenovo-thinkpad-p14s-amd-gen3` profile in `flake.nix`.
 
 ```sh
-sudo nixos-rebuild switch --flake .#wise-laptop # apply to the laptop
-nixos-rebuild build-vm    --flake .#wise-laptop # build a bootable QEMU VM, then ./result/bin/run-*-vm
-home-manager switch       --flake .#wsl         # apply the shared userland on the WSL box
+sudo nixos-rebuild switch --flake .            # apply to this laptop — picks the output named after the hostname
+nixos-rebuild build-vm    --flake .#wise-p14s  # build a bootable QEMU VM, then ./result/bin/run-*-vm
+home-manager switch       --flake .#wsl        # apply the shared userland on the WSL box
 ```
 
 `nixos-rebuild build-vm` needs no NixOS and no root. The QEMU module overrides `fileSystems` with
-`mkVMOverride`, which is why the placeholder devices in `hardware-configuration.nix` do not matter
-in a VM.
+`mkVMOverride`, which is why the devices a `hardware-configuration.nix` names do not matter in a
+VM.
 
 ## Checks
 
@@ -96,20 +97,20 @@ caught — is now in place with sops-nix; see [Secrets](#secrets).
 
 `sops-nix` encrypts secrets at rest in the repo and decrypts them at activation into `/run` — never
 into the world-readable `/nix/store`, and never as plaintext in a committed file. Today there is one:
-`wise_password_hash`, the `wise` account's login hash, in `hosts/wise-laptop/secrets.yaml`.
+`wise_password_hash`, the `wise` account's login hash, in `hosts/secrets.yaml`, shared by both laptops.
 
 One age key does three jobs, and its private half is in the repo for none of them. It lives at
 `~/.config/sops/age/keys.txt` on this dev host, where the `sops` CLI uses it to edit the repo; the
-QEMU VM does not get it (see below); and on metal it is placed at `/var/lib/sops-nix/key.txt` at
+QEMU VM does not get it (see below); and on each laptop it is placed at `/var/lib/sops-nix/key.txt` at
 install time, which is where the running system reads it. `.sops.yaml` records only the _public_ key.
 
 ```sh
 # Edit or add a secret (opens the decrypted file in $EDITOR, re-encrypts on save):
 SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt \
-  nix shell nixpkgs#sops -c sops hosts/wise-laptop/secrets.yaml
+  nix shell nixpkgs#sops -c sops hosts/secrets.yaml
 
 # Re-wrap every secret for a changed recipient list in .sops.yaml (no plaintext exposed):
-nix shell nixpkgs#sops -c sops updatekeys hosts/wise-laptop/secrets.yaml
+nix shell nixpkgs#sops -c sops updatekeys hosts/secrets.yaml
 ```
 
 The committed hash is the real `wise` login hash, encrypted at rest — only the age key decrypts it,
@@ -124,10 +125,10 @@ install is where the real path runs, verified in `docs/install.md` before the re
 
 ## Installing on metal
 
-[`docs/install.md`](docs/install.md) is the runbook: what to save before wiping, the disk-layout
-decision (wipe vs dual-boot on the 512 M ESP), partitioning to the `nixos`/`BOOT` labels the config
-names, placing the age key, and the first-boot verification that the password decrypted without
-reaching the store.
+[`docs/install.md`](docs/install.md) is the runbook: what to carry off the old laptop, the disk
+layout and the `nixos`/`BOOT`/`home`/`swap` labels the config names, placing the age key, the
+first-boot verification that the password decrypted without reaching the store, and committing the
+host's generated hardware file.
 
 ## Home Manager owns packages, not files
 
@@ -157,21 +158,6 @@ it back to 26.05.
 `stateVersion` in both configs records the release whose defaults they were written against. It is
 not a version to bump for freshness; changing it opts into changed stateful defaults.
 
-## Nix on Manjaro
-
-Installed from Manjaro's `extra` repo rather than the upstream installer, so it is declared the same
-way every other package on that host is. Two things the package does not do on its own:
-
-- `/nix/store` and the database do not exist until `nix-store --init` is run as root. The shipped
-  tmpfiles config creates only the socket and build directories.
-- Flakes and the new CLI are off by default; `/etc/nix/nix.conf` needs
-  `experimental-features = nix-command flakes`.
-
-There is no `nix-users` group on Arch — the daemon socket is mode `0666`, so any user can connect
-once `nix-daemon.socket` is enabled.
-
-Reversible with `pacman -R nix && sudo rm -rf /nix /etc/nix`.
-
 ## First boot
 
 `systemd.services.dotfiles-provision` clones [`dotfiles`](https://github.com/tjwise99/dotfiles) and
@@ -194,11 +180,11 @@ Until then the shell reports a sync failure at every prompt. That is the chosen 
 Everything below was found by booting this config, and each one reads as a broken desktop rather
 than a missing declaration. They are recorded because the symptom never resembles the cause.
 
-**There is no baseline.** Manjaro's ISO supplied i3, polybar, picom, rofi, dunst, alacritty, X and
-lightdm implicitly — none of them appear in `dotfiles/packages/manifest.yaml`, whose `manjaro:` tier
-is empty. On NixOS nothing exists undeclared, so the desktop package list had to be _derived_ from
+**There is no baseline.** A conventional distribution's ISO supplies the desktop implicitly — i3,
+polybar, picom, rofi, dunst, alacritty, X and lightdm all arrive without being asked for. On NixOS
+nothing exists undeclared, so the desktop package list had to be _derived_ from
 the exec targets in `i3/config`, and the fonts from what the theme templates name by string. That
-discovery is the real cost of the move, and most of its value.
+discovery is most of the cost of a NixOS desktop, and most of its value.
 
 **A `shell:` step does not inherit the unit's PATH.** dotbot runs them with `$SHELL`, systemd sets
 `$SHELL` from the declared login shell, and NixOS's `/etc/zshenv` sources `/etc/set-environment`,
@@ -209,8 +195,8 @@ The symptom was `python3: command not found` from a unit whose PATH demonstrably
 **mise's prebuilt runtimes are binaries NixOS cannot run.** mise's Node asks for `/lib64/ld-linux-x86-64.so.2`, which
 does not exist. `programs.nix-ld.enable` supplies a loader; its default library set already covers
 `libstdc++` and `libgcc`. Keeping mise rather than moving runtimes to Nix is deliberate — mise is
-what gives the laptop and the WSL box one pinned version, and migrating only this host breaks that
-parity.
+what gives the laptops and the WSL box one pinned version, and migrating only the laptops breaks
+that parity.
 
 **The session beats provisioning, so i3 loads the wrong config.** Autologin starts i3 while
 `dotfiles-provision` is still compiling, before `~/.config/i3` exists, so i3 falls back to the
@@ -227,5 +213,6 @@ entirely. Fixed upstream in dotfiles as `${env:MONITOR:}`.
 
 ## Open
 
-- Wifi, backlight, suspend and Intel graphics remain untested: a VM has no radio and no real GPU.
-  Their first real test is on hardware, from the installer USB where iterating is still possible.
+- `wise-p14s`'s hardware file is a stand-in until the install replaces it with the generated one.
+  Its wifi (Qualcomm, `ath11k`), suspend, backlight and amdgpu display are first exercised there,
+  from the installer USB where iterating is still possible.

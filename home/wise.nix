@@ -1,8 +1,8 @@
 { pkgs, ... }:
 
-# Userland, shared by every host: the Ubuntu WSL box and the NixOS laptop.
+# Userland, shared by every host: the Ubuntu WSL box and the NixOS laptops.
 # Nothing here may need X, a radio or particular hardware — that belongs in
-# hosts/wise-laptop.
+# hosts/.
 #
 # home.username and home.homeDirectory are absent on purpose: flake.nix supplies
 # them per output, and the NixOS module derives them from users.users.wise.
