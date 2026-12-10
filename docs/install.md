@@ -2,26 +2,20 @@
 
 The runbook for putting one of this flake's hosts onto a wiped disk. It is written for `wise-p14s`
 (ThinkPad P14s Gen 3, AMD); for another host, substitute its name wherever `wise-p14s` appears.
-Read it through once before starting: the *Before you start* steps happen on the old laptop, and
-the partitioning step has no undo.
+Read it through once before starting: the partitioning step has no undo, and step 3 needs the old
+laptop on the same network.
 
 The end state: the laptop boots NixOS, the `wise` account logs in with a password that was never
-committed in plaintext or copied into `/nix/store`, `dotfiles-provision` has laid down the desktop on
-first boot, and the host's real hardware file is committed.
+committed in plaintext or copied into `/nix/store`, the old laptop's home directory is the new one's,
+and the host's real hardware file is committed.
 
 ## Before you start
 
-**The age private key.** `~/.config/sops/age/keys.txt` on the old laptop is what decrypts your login
-password on the new one, and it must reach the target before `nixos-install` (step 5). Copy it to a
-USB stick — a second one, not the installer:
-
-```sh
-cp ~/.config/sops/age/keys.txt /run/media/wise/USB/keys.txt   # adjust the mount path
-```
-
-Both laptops use this one key; it is also what the `sops` CLI edits the repo with, so the new laptop
-gets it in `~/.config/sops/age/` too (first boot, below). Losing it is recoverable but tedious —
-generate a new one, `sops updatekeys` against it, re-encrypt and commit; see
+**Your home comes across whole** (step 3), so nothing in it needs saving first: SSH keys, the
+GitHub login in the keyring, `~/dotfiles` and its unsynced `local/`, `~/code`, browser and Claude
+state, and the age key at `~/.config/sops/age/keys.txt` that decrypts your login password. Step 6
+copies that key to where the system reads it. Losing it is recoverable but tedious — generate a new
+one, `sops updatekeys` against it, re-encrypt and commit; see
 [`README.md` → Secrets](../README.md#secrets).
 
 **Your login password** is already in `hosts/secrets.yaml`, encrypted, and shared by every host. To
@@ -39,9 +33,9 @@ SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt \
 The value is a hash and the file is encrypted at rest, so commit it, through a PR, before the
 install: the installer clones `main`.
 
-**Anything else you care about.** The repos are on GitHub; `~/dotfiles/local/` is deliberately
-unsynced, so it, SSH keys, browser profiles and anything else only in the old `/home` exist nowhere
-else. Copy across what you want to keep.
+**What does not come across.** Docker's images and volumes live under `/var/lib/docker` on the old
+root, not in `/home`; rebuild what you need. Wifi networks iwd has saved live in `/var/lib/iwd`, so
+the first boot needs one re-added.
 
 **Firmware: turn Secure Boot off.** systemd-boot is unsigned, and the laptop ships with Secure Boot
 on, so it would refuse to start the installed system. In the firmware setup (F1 at power-on on a
@@ -97,7 +91,28 @@ mount /dev/disk/by-label/home /mnt/home
 swapon /dev/disk/by-label/swap
 ```
 
-**3. Generate the hardware config:**
+**3. Copy your home from the old laptop.** About 47 GB once `~/.cache` (which apps rebuild) is left
+out — ethernet on both machines if you can. On the installer, give `root` a password so its SSH
+server lets the copy in, and note its address:
+
+```sh
+sudo passwd root
+ip -brief address
+```
+
+On the old laptop, close Brave and Claude Code first so their databases are not copied mid-write,
+then push the whole home into the new one:
+
+```sh
+rsync -aHAX --numeric-ids --info=progress2 --exclude=/.cache/ \
+  ~/ root@<installer-address>:/mnt/home/wise/
+```
+
+Re-running it copies only what changed, so an interrupted copy resumes. The files keep uid 1000 and
+gid 100, which are `wise` and `users` on the new system — the config pins the uid — so nothing needs
+`chown`.
+
+**4. Generate the hardware config:**
 
 ```sh
 nixos-generate-config --root /mnt
@@ -108,7 +123,7 @@ modules. The repo carries a stand-in for it at `hosts/wise-p14s/hardware-configu
 generated one replaces it. The generated `configuration.nix` is not used — the flake is the
 configuration.
 
-**4. Get the flake and put the hardware file in it:**
+**5. Get the flake and put the hardware file in it:**
 
 ```sh
 nix-shell -p git --run 'git clone https://github.com/tjwise99/WiseOS /mnt/etc/nixos/WiseOS'
@@ -124,17 +139,13 @@ The edit leaves the tree dirty, and `nixos-install` prints `warning: Git tree '�
 expected: for a local git flake, Nix evaluates the working-tree content of tracked files, so the
 edited hardware file is what gets installed.
 
-**5. Place the age key** where the system reads it, `/var/lib/sops-nix/key.txt`:
-
-The installer mounts nothing by itself, so mount the key's stick first — `lsblk` shows it, usually
-`sda1`:
+**6. Place the age key** where the system reads it, `/var/lib/sops-nix/key.txt`, from the home you
+just copied:
 
 ```sh
-mkdir -p /mnt/var/lib/sops-nix /tmp/usb
-mount /dev/sda1 /tmp/usb
-cp /tmp/usb/keys.txt /mnt/var/lib/sops-nix/key.txt
+mkdir -p /mnt/var/lib/sops-nix
+cp /mnt/home/wise/.config/sops/age/keys.txt /mnt/var/lib/sops-nix/key.txt
 chmod 600 /mnt/var/lib/sops-nix/key.txt
-umount /tmp/usb
 ```
 
 **Prove the key decrypts before you rely on it.** The password hash is consumed once, when
@@ -148,7 +159,7 @@ SOPS_AGE_KEY_FILE=/mnt/var/lib/sops-nix/key.txt \
 
 That must print `wise_password_hash: $y$…`. If it errors, stop and fix the key.
 
-**6. Install:**
+**7. Install:**
 
 ```sh
 nixos-install --flake /mnt/etc/nixos/WiseOS#wise-p14s
@@ -179,35 +190,32 @@ grep -rl "$(sudo cat /run/secrets-for-users/wise_password_hash)" /nix/store 2>/d
   && echo "LEAKED INTO STORE" || echo "not in store: good"
 ```
 
-**Connect the network first.** The installer's wifi credentials did not carry over.
-`dotfiles-provision` needs the network — it clones dotfiles and runs its `./install`, which fetches
-mise runtimes — and it retries the clone for 90 s, then gives up until the next boot:
+**Connect the network.** iwd's saved networks stayed on the old laptop's root:
 
 ```sh
 iwctl station wlan0 connect <SSID>     # or plug in ethernet
 ```
 
-It then runs `dotfiles/install` and restarts i3 so the bar and theme come up.
+`dotfiles-provision` finds `~/dotfiles` and its `~/.dotfiles-provisioned` marker in the copied home,
+so it skips the install and only restarts i3. Everything else that lives in your home — SSH keys,
+the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
 
-**Credentials.** Nothing below is in any repo:
+**Update the firmware.** fwupd is on; a refurbished unit's BIOS and embedded controller are often
+behind, and Qualcomm wifi and suspend are where that shows. Lenovo publishes ThinkPad firmware
+through LVFS, but check that this model is listed before relying on it. Stay on AC power: a BIOS
+update reboots into its flasher.
 
 ```sh
-# The sops CLI's copy of the age key — the system's copy is already on this disk.
-sudo install -D -o wise -g users -m 600 /var/lib/sops-nix/key.txt ~/.config/sops/age/keys.txt
-
-ssh-keygen -t ed25519                # first, so gh finds it and offers to upload it
-gh auth login -p ssh                 # GitHub over SSH; uploads the key, keeps the token in the keyring
-git -C ~/dotfiles remote set-url origin git@github.com:tjwise99/dotfiles.git
+fwupdmgr refresh
+fwupdmgr get-updates      # lists what LVFS has for this machine, if anything
+fwupdmgr update
 ```
 
-Until dotfiles' remote is SSH, `tools/sync.sh` cannot push and the shell reports a sync failure at
-every prompt. Recreate `~/dotfiles/local/` from what you copied off the old laptop.
-
-**Commit the hardware file.** The generated file is only in the installer's checkout, and every later
-rebuild needs it:
+**Commit the hardware file.** The generated file is only in the installer's checkout, and every
+later rebuild needs it. `~/code/WiseOS` came across with your home:
 
 ```sh
-git clone git@github.com:tjwise99/WiseOS ~/code/WiseOS
+git -C ~/code/WiseOS switch main && git -C ~/code/WiseOS pull
 cp /etc/nixos/WiseOS/hosts/wise-p14s/hardware-configuration.nix ~/code/WiseOS/hosts/wise-p14s/
 ```
 

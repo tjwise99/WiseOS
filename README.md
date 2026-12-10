@@ -125,10 +125,10 @@ install is where the real path runs, verified in `docs/install.md` before the re
 
 ## Installing on metal
 
-[`docs/install.md`](docs/install.md) is the runbook: what to carry off the old laptop, the disk
-layout and the `nixos`/`BOOT`/`home`/`swap` labels the config names, placing the age key, the
-first-boot verification that the password decrypted without reaching the store, and committing the
-host's generated hardware file.
+[`docs/install.md`](docs/install.md) is the runbook: the disk layout and the
+`nixos`/`BOOT`/`home`/`swap` labels the config names, copying the old laptop's home across, placing
+the age key, the first-boot verification that the password decrypted without reaching the store,
+and committing the host's generated hardware file.
 
 ## Home Manager owns packages, not files
 
