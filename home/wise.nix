@@ -24,6 +24,8 @@
 
     claude-code
 
+    lazydocker
+
     # browser driving functionality
     playwright-driver.browsers
 
