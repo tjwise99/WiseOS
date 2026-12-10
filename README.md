@@ -55,8 +55,8 @@ home-manager switch       --flake .#wsl        # apply the shared userland on th
 ```
 
 `nixos-rebuild build-vm` needs no NixOS and no root. The QEMU module overrides `fileSystems` with
-`mkVMOverride`, which is why the placeholder devices in `hardware-configuration.nix` do not matter
-in a VM.
+`mkVMOverride`, which is why the devices a `hardware-configuration.nix` names do not matter in a
+VM.
 
 ## Checks
 
@@ -195,8 +195,8 @@ The symptom was `python3: command not found` from a unit whose PATH demonstrably
 **mise's prebuilt runtimes are binaries NixOS cannot run.** mise's Node asks for `/lib64/ld-linux-x86-64.so.2`, which
 does not exist. `programs.nix-ld.enable` supplies a loader; its default library set already covers
 `libstdc++` and `libgcc`. Keeping mise rather than moving runtimes to Nix is deliberate — mise is
-what gives the laptop and the WSL box one pinned version, and migrating only this host breaks that
-parity.
+what gives the laptops and the WSL box one pinned version, and migrating only the laptops breaks
+that parity.
 
 **The session beats provisioning, so i3 loads the wrong config.** Autologin starts i3 while
 `dotfiles-provision` is still compiling, before `~/.config/i3` exists, so i3 falls back to the

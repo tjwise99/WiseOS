@@ -289,8 +289,8 @@ in
       # Deliberately not ordered on network-online.target: iwd owns wlan0
       # outside networkd and the wired link is RequiredForOnline=no, so nothing
       # is left for systemd-networkd-wait-online to wait for and it times out
-      # instead of returning — the reason system/apply.sh disables that unit.
-      # Retrying is what actually works here.
+      # instead of returning, which is why it is disabled above. Retrying is
+      # what actually works here.
       if [ ! -d dotfiles/.git ]; then
         for attempt in 1 2 3 4 5 6; do
           git clone https://github.com/tjwise99/dotfiles.git dotfiles && break

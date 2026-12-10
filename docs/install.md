@@ -13,7 +13,7 @@ first boot, and the host's real hardware file is committed.
 
 **The age private key.** `~/.config/sops/age/keys.txt` on the old laptop is what decrypts your login
 password on the new one, and it must reach the target before `nixos-install` (step 5). Copy it to a
-USB stick:
+USB stick — a second one, not the installer:
 
 ```sh
 cp ~/.config/sops/age/keys.txt /run/media/wise/USB/keys.txt   # adjust the mount path
@@ -63,8 +63,8 @@ config names devices only by label:
 
 ## Install
 
-Boot a recent NixOS installer USB (the minimal ISO is enough) and bring up the network — `iwctl` for
-wifi, or plug in ethernet. Find the disk first:
+Boot a recent NixOS installer USB (the minimal ISO is enough) and bring up the network — `nmtui` for
+wifi (the installer runs NetworkManager), or plug in ethernet. Find the disk first:
 
 ```sh
 lsblk -f          # the internal NVMe — expected nvme0n1; be certain before the next step
@@ -126,10 +126,15 @@ edited hardware file is what gets installed.
 
 **5. Place the age key** where the system reads it, `/var/lib/sops-nix/key.txt`:
 
+The installer mounts nothing by itself, so mount the key's stick first — `lsblk` shows it, usually
+`sda1`:
+
 ```sh
-mkdir -p /mnt/var/lib/sops-nix
-cp /run/media/nixos/USB/keys.txt /mnt/var/lib/sops-nix/key.txt   # adjust the mount path
+mkdir -p /mnt/var/lib/sops-nix /tmp/usb
+mount /dev/sda1 /tmp/usb
+cp /tmp/usb/keys.txt /mnt/var/lib/sops-nix/key.txt
 chmod 600 /mnt/var/lib/sops-nix/key.txt
+umount /tmp/usb
 ```
 
 **Prove the key decrypts before you rely on it.** The password hash is consumed once, when
@@ -149,8 +154,8 @@ That must print `wise_password_hash: $y$…`. If it errors, stop and fix the key
 nixos-install --flake /mnt/etc/nixos/WiseOS#wise-p14s
 ```
 
-It prompts for a **root** password at the end — the `root` account, separate from `wise`, whose
-password comes from `hosts/secrets.yaml`.
+It prompts for a **root** password at the end. That is the `root` account, separate from `wise`; the
+`wise` password comes from `hosts/secrets.yaml`.
 
 **Confirm the account is not locked before you reboot.** `nixos-install` exits 0 even if the password
 step failed:
@@ -187,10 +192,11 @@ It then runs `dotfiles/install` and restarts i3 so the bar and theme come up.
 **Credentials.** Nothing below is in any repo:
 
 ```sh
-mkdir -p ~/.config/sops/age && cp /run/media/wise/USB/keys.txt ~/.config/sops/age/keys.txt
-chmod 600 ~/.config/sops/age/keys.txt                  # the sops CLI's copy of the age key
-gh auth login                                          # GitHub; gh keeps the token in the keyring
-ssh-keygen -t ed25519 && gh ssh-key add ~/.ssh/id_ed25519.pub --title wise-p14s
+# The sops CLI's copy of the age key — the system's copy is already on this disk.
+sudo install -D -o wise -g users -m 600 /var/lib/sops-nix/key.txt ~/.config/sops/age/keys.txt
+
+ssh-keygen -t ed25519                # first, so gh finds it and offers to upload it
+gh auth login -p ssh                 # GitHub over SSH; uploads the key, keeps the token in the keyring
 git -C ~/dotfiles remote set-url origin git@github.com:tjwise99/dotfiles.git
 ```
 
