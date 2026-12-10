@@ -1,5 +1,5 @@
 {
-  description = "WiseOS — NixOS and Home Manager configuration for the laptop";
+  description = "WiseOS — NixOS and Home Manager configuration for the laptops";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -29,9 +29,17 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # Per-model hardware profiles, maintained under the NixOS organisation. Its
+    # own nixpkgs serves only its tests and packages, never the modules used
+    # here, so it follows this flake's rather than locking a second one.
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { nixpkgs, nixpkgs-unstable, home-manager, sops-nix, ... }:
+  outputs = { nixpkgs, nixpkgs-unstable, home-manager, sops-nix, nixos-hardware, ... }:
     let
       system = "x86_64-linux";
       # One list, reaching both outputs. They take it by different routes:
@@ -110,24 +118,9 @@
           }
         ];
       };
-    in
-    {
-      homeConfigurations = {
-        # The Ubuntu WSL box, on the same home/wise.nix:
-        #     home-manager switch --flake .#wsl
-        wsl = genericLinuxHome "tjwise";
-      };
 
-      # The bare-metal laptop — the live system this repo configures. Apply with
-      # `sudo nixos-rebuild switch --flake .#wise-laptop`; build-vm still boots
-      # the full config in QEMU to test a change before it reaches the metal:
-      #     nixos-rebuild build-vm --flake .#wise-laptop
-      #
-      # No `system` argument: nixpkgs.hostPlatform in hardware-configuration.nix
-      # is what sets it, and passing both is an eval conflict.
-      nixosConfigurations.wise-laptop = nixpkgs.lib.nixosSystem {
-        modules = [
-          ./hosts/wise-laptop
+      nixosHost = hostModules: nixpkgs.lib.nixosSystem {
+        modules = hostModules ++ [
           {
             nixpkgs.config.allowUnfreePredicate = allowUnfreePredicate;
             nixpkgs.overlays = [ unstableOverlay ];
@@ -139,6 +132,29 @@
             home-manager.useUserPackages = true;
             home-manager.users.wise = import ./home/wise.nix;
           }
+        ];
+      };
+    in
+    {
+      homeConfigurations = {
+        # The Ubuntu WSL box, on the same home/wise.nix:
+        #     home-manager switch --flake .#wsl
+        wsl = genericLinuxHome "tjwise";
+      };
+
+      # One laptop each, on the same shared system (hosts/common.nix). Apply on
+      # the machine itself with `sudo nixos-rebuild switch --flake .`, which picks
+      # the output named after the hostname; build-vm boots a host in QEMU to
+      # test a change before it reaches the metal:
+      #     nixos-rebuild build-vm --flake .#wise-p14s
+      #
+      # No `system` argument: nixpkgs.hostPlatform in each hardware file is what
+      # sets it, and passing both is an eval conflict.
+      nixosConfigurations = {
+        wise-laptop = nixosHost [ ./hosts/wise-laptop ];
+        wise-p14s = nixosHost [
+          ./hosts/wise-p14s
+          nixos-hardware.nixosModules.lenovo-thinkpad-p14s-amd-gen3
         ];
       };
     };
