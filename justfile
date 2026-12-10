@@ -32,5 +32,15 @@ check-lint:
 check-recipes:
     bash scripts/check-recipes.sh
 
+[group('checks')]
+[doc('install-host builds, which shellchecks it, and its VM test passes shellcheck')]
+check-install-host:
+    nix build --no-link .#install-host
+    nix run "$(scripts/nixpkgs-pin.sh)#shellcheck" -- tests/install-host-vm.sh
+
 [doc('Everything CI runs. CI runs this recipe, so the two cannot drift')]
-verify: check-recipes check-privacy check-secrets check-sops check-lint check-eval
+verify: check-recipes check-privacy check-secrets check-sops check-lint check-eval check-install-host
+
+[doc('Install a host over SSH onto a machine booted from the NixOS installer — e.g. just install-host wise-p14s root@<address>')]
+install-host host target *args:
+    nix run .#install-host -- {{host}} {{target}} {{args}}
