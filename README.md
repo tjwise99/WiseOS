@@ -60,7 +60,7 @@ be removed by hand.
 
 Two units come from Home Manager on every host: `dotfiles-sync.timer`, which runs `tools/sync.sh`
 every 20 minutes, and the user tmpfiles rule that ages out `/tmp/claude-<uid>`. On the WSL box
-`claude-lead.service` starts the always-on Claude lead in tmux; lingering, which lets it start at
+`claude-lead.service` starts the always-on Claude lead (tmux session `wsl-lead-dispatcher`); lingering, which lets it start at
 boot with no login, is a one-time step of the bootstrap because it needs root.
 
 `nixos-rebuild build-vm` needs no NixOS and no root. The QEMU module overrides `fileSystems` with
