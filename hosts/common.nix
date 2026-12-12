@@ -331,7 +331,6 @@ in
     brave
     discord
     opencloud-desktop
-    xrdb                # merges ~/.Xresources into XWayland
     libnotify
     pulseaudio
   ];
