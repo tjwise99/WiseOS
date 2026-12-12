@@ -4,6 +4,13 @@
 { config, pkgs, lib, ... }:
 
 let
+  # The desktop's GTK look, which the greeter and the session's dconf both read.
+  look = {
+    theme = "Adwaita-dark";
+    cursor = "Adwaita";
+  };
+  greeterWallpaper = "/var/lib/greeter-wallpaper/wallpaper.png";
+
   # theme.sh's gtk source reads the active GTK theme through gi, which needs the
   # bindings and the introspection typelibs for everything it imports. Wrapped
   # rather than exported into the session: the typelibs live in each library's
@@ -11,6 +18,8 @@ let
   # which for pango and glib is `bin` and carries none. A GI_TYPELIB_PATH
   # pointing at the system profile therefore finds Gtk and not Pango, and
   # from_gtk fails on an override assertion rather than on anything legible.
+  # The desktop schemas are what let GTK read the look from dconf; without them
+  # it falls back to plain Adwaita and the whole desktop renders light.
   gtkPython = pkgs.symlinkJoin {
     name = "python3-gtk";
     paths = [ (pkgs.python3.withPackages (ps: [ ps.pygobject3 ])) ];
@@ -25,7 +34,8 @@ let
           pkgs.gdk-pixbuf
           pkgs.harfbuzz
           pkgs.gobject-introspection
-        ]}"
+        ]}" \
+        --prefix XDG_DATA_DIRS : "${pkgs.glib.getSchemaDataDirPath pkgs.gsettings-desktop-schemas}"
     '';
   };
 in
@@ -101,9 +111,50 @@ in
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
 
-  # lightdm's greeter runs on X; the session is Sway.
-  services.xserver.enable = true;
-  services.xserver.xkb.layout = "us";
+  # The greeter, greetd running ReGreet, wears the desktop's GTK look. Its
+  # background is the lock screen's image, which dotfiles' theme/session.sh
+  # copies to $GREETER_WALLPAPER at every login: the greeter cannot read ~, and a
+  # wallpaper change reaches it without a rebuild. Until the first login writes
+  # it, ReGreet shows the theme's plain background.
+  programs.regreet = {
+    enable = true;
+    theme.name = look.theme;
+    cursorTheme.name = look.cursor;
+    font = {
+      name = "DejaVu Sans";
+      package = pkgs.dejavu_fonts;
+    };
+    settings = {
+      background = {
+        path = greeterWallpaper;
+        fit = "Cover";
+      };
+      GTK.application_prefer_dark_theme = true;
+    };
+  };
+  environment.sessionVariables.GREETER_WALLPAPER = greeterWallpaper;
+  systemd.tmpfiles.rules = [ "d ${dirOf greeterWallpaper} 0755 wise users -" ];
+
+  # The same look for the session's GTK apps. dconf rather than settings.ini:
+  # under Wayland GTK and the settings portal read gsettings, and the theme
+  # pipeline's gtk source renders the bar, terminal and borders from it.
+  programs.dconf.profiles.user.databases = [
+    {
+      settings."org/gnome/desktop/interface" = {
+        gtk-theme = look.theme;
+        color-scheme = "prefer-dark";
+        cursor-theme = look.cursor;
+        cursor-size = lib.gvariant.mkInt32 24;
+        font-antialiasing = "rgba";
+        font-hinting = "slight";
+        font-rgba-order = "rgb";
+      };
+    }
+  ];
+
+  # Electron and Chromium apps run as native Wayland clients rather than under
+  # XWayland.
+  environment.sessionVariables.NIXOS_OZONE_WL = "1";
 
   programs.sway.enable = true;
   # The module's defaults add foot, wmenu and swaylock, which only clutter the
@@ -119,7 +170,6 @@ in
   home-manager.users.wise.systemd.user.services.polkit-gnome.Install.WantedBy = [
     "sway-session.target"
   ];
-  services.displayManager.defaultSession = "sway";
 
   # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
   # load; without the daemon it logs the refusal and runs at normal priority.
@@ -143,7 +193,7 @@ in
 
   # enable a gnome-keyring so we have a manager for that
   services.gnome.gnome-keyring.enable = true;
-  security.pam.services.lightdm.enableGnomeKeyring = true;
+  security.pam.services.greetd.enableGnomeKeyring = true;
 
   programs.zsh.enable = true;
 
@@ -362,9 +412,9 @@ in
     # Log straight into Sway. Without a session nothing execs theme/session.sh, so
     # the whole theme pipeline — the part with no equivalent on the metal path
     # yet — cannot be exercised here at all.
-    services.displayManager.autoLogin = {
-      enable = true;
+    services.greetd.settings.initial_session = {
       user = "wise";
+      command = "sway";
     };
 
     # The laptop's own key, so the forwarded port is reachable without a tty to
