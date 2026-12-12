@@ -107,9 +107,18 @@ in
 
   programs.sway.enable = true;
   # The module's defaults add foot, wmenu and swaylock, which only clutter the
-  # launcher here; brightnessctl and pulseaudio are in systemPackages.
-  programs.sway.extraPackages = with pkgs; [ grim swayidle ];
+  # launcher; what Sway's config runs is in systemPackages below.
+  programs.sway.extraPackages = [ ];
   programs.hyprlock.enable = true;
+  # The hyprlock module also enables hypridle; swayidle is the idle daemon here.
+  services.hypridle.enable = lib.mkForce false;
+
+  # NixOS's session wrapper brings graphical-session.target up before Sway has
+  # exported its display, so the polkit agent's first start fails; Sway's
+  # sway-session.target starts it again once the display is in the environment.
+  home-manager.users.wise.systemd.user.services.polkit-gnome.Install.WantedBy = [
+    "sway-session.target"
+  ];
   services.displayManager.defaultSession = "sway";
 
   # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
@@ -253,10 +262,11 @@ in
     unzip
     curl
 
-    # Desktop — derived from the exec targets in dotfiles/sway/config; grim and
-    # swayidle come with programs.sway
+    # Desktop — derived from the exec targets in dotfiles/sway/config
     alacritty
     waybar
+    swayidle
+    grim
     rofi
     dunst
     slurp

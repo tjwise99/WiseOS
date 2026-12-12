@@ -183,8 +183,8 @@ Until then the shell reports a sync failure at every prompt. That is the chosen 
 Everything below was found by booting this config, and each one reads as a broken desktop rather
 than a missing declaration. They are recorded because the symptom never resembles the cause.
 
-**There is no baseline.** A conventional distribution's ISO supplies the desktop implicitly — Sway,
-waybar, rofi, dunst, alacritty and lightdm all arrive without being asked for. On NixOS
+**There is no baseline.** A conventional distribution's ISO supplies the desktop implicitly — a window
+manager, bar, launcher, notifier, terminal and display manager all arrive without being asked for. On NixOS
 nothing exists undeclared, so the desktop package list had to be _derived_ from
 the exec targets in `sway/config`, and the fonts from what the theme templates name by string. That
 discovery is most of the cost of a NixOS desktop, and most of its value.
