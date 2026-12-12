@@ -183,10 +183,10 @@ Until then the shell reports a sync failure at every prompt. That is the chosen 
 Everything below was found by booting this config, and each one reads as a broken desktop rather
 than a missing declaration. They are recorded because the symptom never resembles the cause.
 
-**There is no baseline.** A conventional distribution's ISO supplies the desktop implicitly — i3,
-polybar, picom, rofi, dunst, alacritty, X and lightdm all arrive without being asked for. On NixOS
+**There is no baseline.** A conventional distribution's ISO supplies the desktop implicitly — Sway,
+waybar, rofi, dunst, alacritty and lightdm all arrive without being asked for. On NixOS
 nothing exists undeclared, so the desktop package list had to be _derived_ from
-the exec targets in `i3/config`, and the fonts from what the theme templates name by string. That
+the exec targets in `sway/config`, and the fonts from what the theme templates name by string. That
 discovery is most of the cost of a NixOS desktop, and most of its value.
 
 **A `shell:` step does not inherit the unit's PATH.** dotbot runs them with `$SHELL`, systemd sets
@@ -201,18 +201,13 @@ does not exist. `programs.nix-ld.enable` supplies a loader; its default library 
 what gives the laptops and the WSL box one pinned version, and migrating only the laptops breaks
 that parity.
 
-**The session beats provisioning, so i3 loads the wrong config.** Autologin starts i3 while
-`dotfiles-provision` is still compiling, before `~/.config/i3` exists, so i3 falls back to the
-packaged config — no bar, no theme, and nothing to run `theme/session.sh` until the next login. The
-unit restarts i3 once the tree is in place. `restart`, not `reload`: reload re-reads the file i3
-already loaded, which is the store path, so it changes nothing while appearing to work.
+**The session can beat provisioning.** A login while `dotfiles-provision` is still compiling,
+before `~/.config/sway` exists, gets Sway's packaged config. `swaymsg reload` would find the new
+one, but Sway runs `exec` lines only at login, so the theme, the bar, the idle lock and the lid
+handling would still be missing. Log out once the unit has finished.
 
-**A hardcoded output name is fatal, not cosmetic.** `theme/polybar.ini.tmpl` named `eDP-1`; polybar
-exits with `Monitor not found or disconnected` rather than falling back, so the bar is absent
-entirely. Fixed upstream in dotfiles as `${env:MONITOR:}`.
-
-**Compositing on an emulated GPU is unusable.** The VM runner passes QEMU no video device at all.
-`-vga qxl` helps and is not enough; `i3/picom-launch.sh` now skips under `systemd-detect-virt`.
+**The VM runner passes QEMU no video device at all.** `-vga qxl` gives Sway one, and it renders
+there with no further setting.
 
 ## Open
 

@@ -106,7 +106,7 @@ grep -rl "$(sudo cat /run/secrets-for-users/wise_password_hash)" /nix/store 2>/d
 
 The wifi networks this laptop knew are already saved, so the network comes up by itself.
 `dotfiles-provision` finds `~/dotfiles` and its `~/.dotfiles-provisioned` marker in the copied home,
-so it skips the install and only restarts i3. Everything else that lives in your home — SSH keys,
+so it skips the install. Everything else that lives in your home — SSH keys,
 the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
 
 **Check the battery limit.** The P14s charges only below 75% and stops at 80%; confirm the firmware

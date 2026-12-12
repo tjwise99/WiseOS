@@ -1,7 +1,5 @@
 # ThinkPad P14s Gen 3 (AMD). Its nixos-hardware profile and disko are added in
 # flake.nix; `just install-host wise-p14s root@<address>` installs it.
-{ config, ... }:
-
 {
   imports = [
     ../common.nix
@@ -15,15 +13,6 @@
   # of the password to every PAM service; the password still works once the
   # fingerprint step times out or fails. Enroll with `fprintd-enroll`.
   services.fprintd.enable = true;
-
-  # The lock screen runs PAM only on Enter and shows no PAM messages, so a
-  # fingerprint-first stack sat on a typed password waiting for an unseen
-  # finger. The password goes first: a typed one unlocks at once, and Enter on
-  # an empty field falls through to the finger.
-  security.pam.services.i3lock.rules.auth.fprintd.order =
-    config.security.pam.services.i3lock.rules.auth.unix.order + 10;
-  security.pam.services.i3lock-color.rules.auth.fprintd.order =
-    config.security.pam.services.i3lock-color.rules.auth.unix.order + 10;
 
   # hyprlock reads the finger itself over fprintd's D-Bus API, in parallel with
   # the password field, so its PAM stack takes the password only.
