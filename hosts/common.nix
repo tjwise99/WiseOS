@@ -31,18 +31,25 @@ let
 
   # cmd-polkit's prompt: one JSON request per line on stdin, one reply on
   # stdout. The same zenity entry as SUDO_ASKPASS; Cancel cancels. The message
-  # is escaped because zenity renders --text as Pango markup.
+  # is escaped because zenity renders --text as Pango markup. The password
+  # reaches jq through the environment, never argv, which /proc exposes to
+  # every user.
   polkitZenity = pkgs.writeShellApplication {
     name = "polkit-zenity";
     runtimeInputs = [ pkgs.zenity pkgs.jq ];
     text = ''
+      retry=""
       while read -r msg; do
         action=$(jq -r '.action' <<<"$msg" 2>/dev/null) || continue
-        [ "$action" = "request password" ] || continue
+        case "$action" in
+          "authorization response") retry="Wrong password, try again."$'\n\n'; continue ;;
+          "request password") ;;
+          *) continue ;;
+        esac
         text=$(jq -r '"\(.message)\n\n\(.prompt // "Password:")"
           | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")' <<<"$msg")
-        if password=$(zenity --entry --hide-text --title="Authentication" --text="$text" 2>/dev/null); then
-          jq -nc --arg p "$password" '{action: "authenticate", password: $p}'
+        if password=$(zenity --entry --hide-text --title="Authentication" --text="$retry$text" 2>/dev/null); then
+          PASSWORD="$password" jq -nc '{action: "authenticate", password: env.PASSWORD}'
         else
           echo '{"action":"cancel"}'
         fi
@@ -137,6 +144,7 @@ in
     serviceConfig = {
       ExecStart = "${lib.getExe pkgs.cmd-polkit} --serial --command ${lib.getExe polkitZenity}";
       Restart = "on-failure";
+      RestartSec = 1;
     };
   };
 
