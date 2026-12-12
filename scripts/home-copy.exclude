@@ -6,9 +6,7 @@
 /.local/share/Trash/
 /.config/Code/CachedExtensionVSIXs/
 /.local/share/go/pkg/mod/
-/.local/share/cargo/registry/
 /.local/share/mise/installs/
-/.local/share/rustup/toolchains/
 /.local/share/nvim/mason/
 /code/**/.venv/
 /code/**/node_modules/
