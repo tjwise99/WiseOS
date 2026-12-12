@@ -25,6 +25,10 @@
   security.pam.services.i3lock-color.rules.auth.fprintd.order =
     config.security.pam.services.i3lock-color.rules.auth.unix.order + 10;
 
+  # hyprlock reads the finger itself over fprintd's D-Bus API, in parallel with
+  # the password field, so its PAM stack takes the password only.
+  security.pam.services.hyprlock.fprintAuth = false;
+
   # Battery longevity: charge only when below 75% and stop at 80%, held by the
   # firmware. thinkpad_acpi adds the threshold files after the battery's udev
   # add event, so a udev rule writes before they exist; this waits for them and

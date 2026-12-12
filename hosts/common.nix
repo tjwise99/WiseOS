@@ -105,6 +105,12 @@ in
   services.xserver.windowManager.i3.enable = true;
   services.xserver.xkb.layout = "us";
 
+  # Sway as a second session at the greeter, to prove hyprlock's fingerprint
+  # unlock before migrating; i3 stays the default until then.
+  programs.sway.enable = true;
+  programs.hyprlock.enable = true;
+  services.displayManager.defaultSession = "none+i3";
+
   # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
   # load; without the daemon it logs the refusal and runs at normal priority.
   security.rtkit.enable = true;
