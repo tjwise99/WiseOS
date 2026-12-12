@@ -8,6 +8,7 @@ let
   look = {
     theme = "Adwaita-dark";
     cursor = "Adwaita";
+    cursorSize = 24;
   };
   greeterWallpaper = "/var/lib/greeter-wallpaper/wallpaper.png";
 
@@ -18,8 +19,6 @@ let
   # which for pango and glib is `bin` and carries none. A GI_TYPELIB_PATH
   # pointing at the system profile therefore finds Gtk and not Pango, and
   # from_gtk fails on an override assertion rather than on anything legible.
-  # The desktop schemas are what let GTK read the look from dconf; without them
-  # it falls back to plain Adwaita and the whole desktop renders light.
   gtkPython = pkgs.symlinkJoin {
     name = "python3-gtk";
     paths = [ (pkgs.python3.withPackages (ps: [ ps.pygobject3 ])) ];
@@ -34,8 +33,7 @@ let
           pkgs.gdk-pixbuf
           pkgs.harfbuzz
           pkgs.gobject-introspection
-        ]}" \
-        --prefix XDG_DATA_DIRS : "${pkgs.glib.getSchemaDataDirPath pkgs.gsettings-desktop-schemas}"
+        ]}"
     '';
   };
 in
@@ -135,16 +133,36 @@ in
   environment.sessionVariables.GREETER_WALLPAPER = greeterWallpaper;
   systemd.tmpfiles.rules = [ "d ${dirOf greeterWallpaper} 0755 wise users -" ];
 
-  # The same look for the session's GTK apps. dconf rather than settings.ini:
-  # under Wayland GTK and the settings portal read gsettings, and the theme
-  # pipeline's gtk source renders the bar, terminal and borders from it.
+  # The same look for the session's GTK apps, in both places GTK reads it.
+  # /etc/xdg's settings.ini reaches every GTK app, wrapped or not — including
+  # theme.sh's gtk source, which renders the bar, terminal and borders from it.
+  # dconf is what the settings portal reads, and so how GTK4 and libadwaita apps
+  # learn to be dark; GTK3 prefers it to settings.ini where it can find the
+  # schemas.
+  environment.etc."xdg/gtk-3.0/settings.ini".text = ''
+    [Settings]
+    gtk-theme-name=${look.theme}
+    gtk-cursor-theme-name=${look.cursor}
+    gtk-cursor-theme-size=${toString look.cursorSize}
+    gtk-application-prefer-dark-theme=1
+    gtk-xft-antialias=1
+    gtk-xft-hinting=1
+    gtk-xft-hintstyle=hintslight
+    gtk-xft-rgba=rgb
+  '';
+  environment.etc."xdg/gtk-4.0/settings.ini".text = ''
+    [Settings]
+    gtk-cursor-theme-name=${look.cursor}
+    gtk-cursor-theme-size=${toString look.cursorSize}
+    gtk-application-prefer-dark-theme=1
+  '';
   programs.dconf.profiles.user.databases = [
     {
       settings."org/gnome/desktop/interface" = {
         gtk-theme = look.theme;
         color-scheme = "prefer-dark";
         cursor-theme = look.cursor;
-        cursor-size = lib.gvariant.mkInt32 24;
+        cursor-size = lib.gvariant.mkInt32 look.cursorSize;
         font-antialiasing = "rgba";
         font-hinting = "slight";
         font-rgba-order = "rgb";
