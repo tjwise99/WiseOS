@@ -69,6 +69,13 @@
     PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
    };
 
+  # The one polkit agent, so every host authenticates root the same way
+  # (pkexec): polkit-gnome shows PAM's prompts, which is the fingerprint on a
+  # host with a reader and the password elsewhere. The one exception to "no X
+  # here": WSL reaches this file and no hosts/ entry, and WSLg supplies the
+  # display. It writes its own unit file, which no Dotbot link claims.
+  services.polkit-gnome.enable = true;
+
   programs.home-manager.enable = true;
 
   # silence the news alerts that pop up when rebuilding

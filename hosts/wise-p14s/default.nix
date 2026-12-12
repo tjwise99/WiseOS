@@ -9,13 +9,23 @@
 
   networking.hostName = "wise-p14s";
 
+  # Synaptics 06cb:00f9 reader. Enabling fprintd adds a fingerprint step ahead
+  # of the password to every PAM service; the password still works once the
+  # fingerprint step times out or fails. Enroll with `fprintd-enroll`.
+  services.fprintd.enable = true;
+
+  # hyprlock reads the finger itself over fprintd's D-Bus API, in parallel with
+  # the password field, so its PAM stack takes the password only.
+  security.pam.services.hyprlock.fprintAuth = false;
+
   # Battery longevity: charge only when below 75% and stop at 80%, held by the
   # firmware. thinkpad_acpi adds the threshold files after the battery's udev
   # add event, so a udev rule writes before they exist; this waits for them and
   # fails visibly if they never appear. The end is written first so it never
   # falls below the start. For a full charge before a trip, write 100 to
   # charge_control_end_threshold by hand; the next boot, or restarting this
-  # unit, restores 80. Not on wise-laptop: the E15's firmware does not hold
+  # unit, restores 80. Press Super+Shift+R after either, so waybar's full-at
+  # follows the new stop. Not on wise-laptop: the E15's firmware does not hold
   # the values it is given.
   systemd.services.battery-charge-limit = {
     description = "Hold the battery between 75% and 80%";
