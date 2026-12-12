@@ -105,6 +105,10 @@ in
   services.xserver.windowManager.i3.enable = true;
   services.xserver.xkb.layout = "us";
 
+  # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
+  # load; without the daemon it logs the refusal and runs at normal priority.
+  security.rtkit.enable = true;
+
   # Powered at boot so a trusted device reconnects without anyone opening
   # bluetui.
   hardware.bluetooth = {
