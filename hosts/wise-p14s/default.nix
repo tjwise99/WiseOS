@@ -9,6 +9,11 @@
 
   networking.hostName = "wise-p14s";
 
+  # Synaptics 06cb:00f9 reader. Enabling fprintd adds a fingerprint step ahead
+  # of the password to every PAM service; the password still works once the
+  # fingerprint step times out or fails. Enroll with `fprintd-enroll`.
+  services.fprintd.enable = true;
+
   # Battery longevity: charge only when below 75% and stop at 80%, held by the
   # firmware. thinkpad_acpi adds the threshold files after the battery's udev
   # add event, so a udev rule writes before they exist; this waits for them and
