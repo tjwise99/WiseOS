@@ -11,32 +11,25 @@ without any.
 
 ## Why this is not in `dotfiles`
 
-The obvious move is a `nix/` directory inside [`dotfiles`](https://github.com/tjwise99/dotfiles),
-and that repo is where this will probably end up. It is separate for now because that repo is
-shared with a WSL box, and sharing has a cost during the phase where things are half-written:
+[`dotfiles`](https://github.com/tjwise99/dotfiles) holds what the config files say, and its
+`tools/sync.sh` commits and pushes it every 20 minutes with no pull request — editing a file there
+is live at once. This repo holds how a machine is built, and a mistake in it can leave a machine
+unbootable, so it goes through a pull request and CI before anything switches. Merging the two
+would force one workflow on both: config edits through pull requests, or Nix auto-published every 20
+minutes, half-written expressions and `flake.lock` churn included.
 
-- `tools/sync.sh` runs on a 20-minute timer on **both** machines, and rebases each onto the other.
-  Files added here would land on the WSL box within 20 minutes. Nothing would _execute_ — sync does
-  git operations only, and never runs `./install` — but the files arrive regardless.
-- That sync also runs `tools/check-manifest.py --deployed`, which asserts every tracked file is
-  deployed by some profile. Nix config is read by `nix`, not symlinked into `$HOME`, so it fails
-  that gate. A failure writes `~/.dotfiles-sync-failed`, which `shell/interactive.sh` prints at
-  every new shell — on the WSL box, without anyone touching it.
-- A flake in a repo that auto-commits every 20 minutes publishes half-written expressions and
-  churns `flake.lock`.
-
-None of that is hard to fix — `nix` joins `EXEMPT_DIRS` in the manifest gate, and Nix steps stay out
-of `profiles/base.conf.yaml` so the WSL host never runs them. It just buys nothing yet. The
-argument for cohousing is atomic commits when a package moves from `packages/manifest.yaml` to
-`home.packages`, and that does not apply until things actually start moving. `git subtree add
---prefix=nix` folds this in later with history intact.
+The line between them: Home Manager installs every package and makes every link; `dotfiles` is the
+files the links point at. Nothing in `dotfiles` deploys, installs or checks anything.
 
 ## Layout
 
 | Path                   | Contents                                                           |
 | ---------------------- | ------------------------------------------------------------------ |
 | `flake.nix`            | Inputs and the outputs, sharing one nixpkgs pin                    |
-| `home/wise.nix`        | Home Manager userland — both laptops and the WSL box               |
+| `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer |
+| `home/graphical-session.nix` | Links for a machine with a screen — both laptops             |
+| `home/wsl.nix`         | The WSL box's always-on Claude lead session                        |
+| `home/gh-dash.patch`   | The `is:blocked` filter and switcher change applied to nixpkgs' gh-dash |
 | `hosts/common.nix`     | The system both laptops share                                      |
 | `hosts/secrets.yaml`   | The encrypted secrets both laptops decrypt                         |
 | `hosts/<host>/`        | One laptop: its hostname, quirks, hardware file, and (P14s) its disko `disk.nix` |
@@ -47,13 +40,28 @@ argument for cohousing is atomic commits when a package moves from `packages/man
 
 The two laptops and the WSL home config, all evaluating against the same `nixpkgs`, so what is
 proved in one is true in the others. `wise-p14s` adds nixos-hardware's
-`lenovo-thinkpad-p14s-amd-gen3` profile in `flake.nix`.
+`lenovo-thinkpad-p14s-amd-gen3` profile in `flake.nix`. What a machine gets is its list of Home
+Manager imports in `flake.nix`: `home/wise.nix` on every machine, plus `home/graphical-session.nix`
+on the laptops or `home/wsl.nix` on the WSL box. There are no switches inside the files.
+
+## What you run
+
+This checkout lives at `~/code/WiseOS` on every host.
 
 ```sh
-sudo nixos-rebuild switch --flake .            # apply to this laptop — picks the output named after the hostname
-nixos-rebuild build-vm    --flake .#wise-p14s  # build a bootable QEMU VM, then ./result/bin/run-*-vm
-home-manager switch       --flake .#wsl        # apply the shared userland on the WSL box
+sudo nixos-rebuild switch --flake ~/code/WiseOS                        # a laptop: system, packages, runtimes and links
+home-manager switch -b hm-backup --flake ~/code/WiseOS#wsl             # the WSL box: packages, runtimes and links
+nixos-rebuild build-vm --flake ~/code/WiseOS#wise-p14s                 # build a bootable QEMU VM, then ./result/bin/run-*-vm
 ```
+
+`-b hm-backup` moves a real file that is in the way of a link aside to `<name>.hm-backup`; the
+laptops set the same extension in `flake.nix`. A symlink in the way is never backed up, so it has to
+be removed by hand.
+
+Two units come from Home Manager on every host: `dotfiles-sync.timer`, which runs `tools/sync.sh`
+every 20 minutes, and the user tmpfiles rule that ages out `/tmp/claude-<uid>`. On the WSL box
+`claude-lead.service` starts the always-on Claude lead in tmux; lingering, which lets it start at
+boot with no login, is a one-time step of the bootstrap because it needs root.
 
 `nixos-rebuild build-vm` needs no NixOS and no root. The QEMU module overrides `fileSystems` with
 `mkVMOverride`, which is why the devices a `hardware-configuration.nix` names do not matter in a
@@ -133,16 +141,18 @@ installs with nixos-anywhere along with the age key and this machine's saved wif
 passwords landed, and copies the home across. [`docs/install.md`](docs/install.md) is the runbook around it — firmware, the three
 lines typed on the installer, and first boot.
 
-## Home Manager owns packages, not files
+## Home Manager owns packages and links
 
-`home/wise.nix` sets `home.packages` and nothing else, on purpose.
+Home Manager installs everything and makes every link in `$HOME`. Each link is
+`mkOutOfStoreSymlink` to the live checkout in `~/dotfiles`, so an edit there takes effect at once
+and needs no switch. Whole folders are linked, never their files, because apps write new files into
+them (skills' trash, theme output, the plugin lock). A linked file that an app replaces with a real
+one is moved to `.hm-backup` at the next switch and the link restored, with no error.
 
-Every dotfile in `$HOME` is a Dotbot symlink into `~/dotfiles` — 29 of them. Home Manager wants to
-own those same paths and refuses to clobber files it did not create, so a `programs.*` block that
-writes config would contend with Dotbot for the same target. Migrating a path is a deliberate,
-one-at-a-time change: add the Home Manager module _and_ remove the link from
-`profiles/base.conf.yaml` in the same commit. Until then, Dotbot owns files and Nix owns packages,
-and the boundary is clean.
+No `programs.*` block that writes config is used: `programs.gh` would write its own
+`gh/config.yml` over the linked one, and `programs.zsh` would generate `.zshrc`. gh finds the patched
+gh-dash through one linked file in its extensions folder, and zsh reads its plugins from
+`~/.local/share/zsh/plugins`, one linked folder of Nix store paths that is the same on every host.
 
 `targets.genericLinux.enable` is what makes this work on a non-NixOS host — it fixes up
 `XDG_DATA_DIRS` and the session variables so packages contribute man pages, icons and `.desktop`
@@ -163,14 +173,12 @@ not a version to bump for freshness; changing it opts into changed stateful defa
 
 ## First boot
 
-`systemd.services.dotfiles-provision` clones [`dotfiles`](https://github.com/tjwise99/dotfiles) and
-runs its `./install` once, guarded by `~/.dotfiles-provisioned`. A failure leaves that marker
-unwritten, so the next boot retries rather than the machine being stuck half-configured.
-
-It is a unit of its own rather than a `home.activation` step, because `home-manager-wise.service`
-has `TimeoutStartSec=5m` and the install runs `mise install` and builds gh-review with cargo — activation would be killed mid-build. It
-clones over **HTTPS**, because a fresh machine has no SSH keys (`local/` is deliberately unsynced),
-which means `tools/sync.sh` cannot push until the remote is switched:
+`systemd.services.dotfiles-provision` clones [`dotfiles`](https://github.com/tjwise99/dotfiles) once.
+The checkout's `.git` is what makes it idempotent. It is a unit of its own rather than a
+`home.activation` step, because `home-manager-wise.service` has `TimeoutStartSec=5m` and the clone
+retries on a network that may not be up yet. It clones over **HTTPS**, because a fresh machine has
+no SSH keys (`local/` is deliberately unsynced), which means `tools/sync.sh` cannot push until the
+remote is switched:
 
 ```sh
 git -C ~/dotfiles remote set-url origin git@github.com:tjwise99/dotfiles.git
@@ -189,19 +197,12 @@ nothing exists undeclared, so the desktop package list had to be _derived_ from
 the exec targets in `sway/config`, and the fonts from what the theme templates name by string. That
 discovery is most of the cost of a NixOS desktop, and most of its value.
 
-**A `shell:` step does not inherit the unit's PATH.** dotbot runs them with `$SHELL`, systemd sets
-`$SHELL` from the declared login shell, and NixOS's `/etc/zshenv` sources `/etc/set-environment`,
-which **assigns** `PATH` rather than extending it. So anything a `shell:` step needs must be in
-`environment.systemPackages`; the unit's own `path` only covers `./install` itself and the clone.
-The symptom was `python3: command not found` from a unit whose PATH demonstrably contained it.
+**mise's prebuilt runtimes are binaries NixOS cannot run.** The global runtimes come from Nix, but
+a project that pins its own tools through mise gets prebuilt ones, and mise's Node asks for
+`/lib64/ld-linux-x86-64.so.2`, which does not exist. `programs.nix-ld.enable` supplies a loader; its
+default library set already covers `libstdc++` and `libgcc`.
 
-**mise's prebuilt runtimes are binaries NixOS cannot run.** mise's Node asks for `/lib64/ld-linux-x86-64.so.2`, which
-does not exist. `programs.nix-ld.enable` supplies a loader; its default library set already covers
-`libstdc++` and `libgcc`. Keeping mise rather than moving runtimes to Nix is deliberate — mise is
-what gives the laptops and the WSL box one pinned version, and migrating only the laptops breaks
-that parity.
-
-**The session can beat provisioning.** A login while `dotfiles-provision` is still compiling,
+**The session can beat provisioning.** A login while `dotfiles-provision` is still cloning,
 before `~/.config/sway` exists, gets Sway's packaged config. `swaymsg reload` would find the new
 one, but Sway runs `exec` lines only at login, so the theme, the bar, the idle lock and the lid
 handling would still be missing. Log out once the unit has finished. The packaged config's terminal
