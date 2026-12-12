@@ -101,9 +101,25 @@ in
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
 
+  # lightdm's greeter runs on X; the session is Sway.
   services.xserver.enable = true;
-  services.xserver.windowManager.i3.enable = true;
   services.xserver.xkb.layout = "us";
+
+  programs.sway.enable = true;
+  # The module's defaults add foot, wmenu and swaylock, which only clutter the
+  # launcher; what Sway's config runs is in systemPackages below.
+  programs.sway.extraPackages = [ ];
+  programs.hyprlock.enable = true;
+  # The hyprlock module also enables hypridle; swayidle is the idle daemon here.
+  services.hypridle.enable = lib.mkForce false;
+
+  # NixOS's session wrapper brings graphical-session.target up before Sway has
+  # exported its display, so the polkit agent's first start fails; Sway's
+  # sway-session.target starts it again once the display is in the environment.
+  home-manager.users.wise.systemd.user.services.polkit-gnome.Install.WantedBy = [
+    "sway-session.target"
+  ];
+  services.displayManager.defaultSession = "sway";
 
   # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
   # load; without the daemon it logs the refusal and runs at normal priority.
@@ -211,7 +227,7 @@ in
       config.sops.secrets.wise_password_hash.path;
 
   fonts.packages = with pkgs; [
-    nerd-fonts.jetbrains-mono   # polybar's glyphs and alacritty both name it
+    nerd-fonts.jetbrains-mono   # waybar's glyphs and alacritty both name it
     dejavu_fonts
     noto-fonts
     noto-fonts-color-emoji
@@ -246,22 +262,18 @@ in
     unzip
     curl
 
-    # Desktop — derived from the exec targets in dotfiles/i3/config
+    # Desktop — derived from the exec targets in dotfiles/sway/config
     alacritty
-    (polybar.override {
-      i3Support = true;
-      pulseSupport = true;
-    })
-    picom
+    waybar
+    swayidle
+    grim
     rofi
     dunst
-    feh
-    xclip
-    maim
+    slurp
+    wl-clipboard
     pavucontrol
     brightnessctl
     playerctl
-    xss-lock
     pywal
     batsignal
     impala
@@ -269,9 +281,8 @@ in
     brave
     discord
     opencloud-desktop
-    xrdb
+    xrdb                # merges ~/.Xresources into XWayland
     libnotify
-    betterlockscreen
     pulseaudio
   ];
 
@@ -284,7 +295,7 @@ in
     wantedBy = [ "multi-user.target" ];
     after = [ "nix-daemon.socket" ];
 
-    path = with pkgs; [ bash python3 git openssh curl unzip gnutar gzip gnumake gcc coreutils i3 ];
+    path = with pkgs; [ bash python3 git openssh curl unzip gnutar gzip gnumake gcc coreutils ];
 
     serviceConfig = {
       Type = "oneshot";
@@ -313,21 +324,6 @@ in
 
       if [ ! -e "$HOME/.dotfiles-provisioned" ]; then
         cd dotfiles && ./install && touch "$HOME/.dotfiles-provisioned"
-      fi
-
-      # The session starts while this unit is still compiling, so i3 came up
-      # before ~/.config/i3 existed and loaded the packaged config instead —
-      # no bar, no theme, and nothing to run theme/session.sh before the next
-      # login. restart rather than reload: reload re-reads the file i3 already
-      # has, which is the wrong one; restart redoes the config search.
-      #
-      # Addressed by socket rather than DISPLAY so it needs no X authority. No
-      # session means no socket, and this is then a no-op — `|| true`, because
-      # the unit runs under set -e and a failed glob would otherwise fail it on
-      # every boot that reaches the greeter first.
-      sock="$(ls -t /run/user/$(id -u)/i3/ipc-socket.* 2>/dev/null | head -1 || true)"
-      if [ -n "$sock" ]; then
-        I3SOCK="$sock" i3-msg restart >/dev/null 2>&1 || true
       fi
     '';
   };
@@ -363,7 +359,7 @@ in
       { from = "host"; host.port = 2222; guest.port = 22; }
     ];
 
-    # Log straight into i3. Without a session nothing execs theme/session.sh, so
+    # Log straight into Sway. Without a session nothing execs theme/session.sh, so
     # the whole theme pipeline — the part with no equivalent on the metal path
     # yet — cannot be exercised here at all.
     services.displayManager.autoLogin = {
