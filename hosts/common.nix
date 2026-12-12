@@ -105,6 +105,23 @@ in
   services.xserver.windowManager.i3.enable = true;
   services.xserver.xkb.layout = "us";
 
+  # i3 ships no polkit agent, so anything polkit gates behind a password
+  # (fprintd-enroll, fwupdmgr update) is refused outright instead of prompting.
+  # polkit-gnome's dialog also shows PAM's own messages, so on a host with a
+  # fingerprint reader it asks for the finger before falling back to the
+  # password, and on one without it asks for the password.
+  systemd.user.services.polkit-agent = {
+    description = "polkit authentication agent";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    serviceConfig = {
+      ExecStart = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
+      Restart = "on-failure";
+      RestartSec = 1;
+    };
+  };
+
   # Powered at boot so a trusted device reconnects without anyone opening
   # bluetui.
   hardware.bluetooth = {
