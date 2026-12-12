@@ -108,6 +108,9 @@ in
   # Sway as a second session at the greeter, to prove hyprlock's fingerprint
   # unlock before migrating; i3 stays the default until then.
   programs.sway.enable = true;
+  # The module's defaults add foot, wmenu and swaylock, which only clutter the
+  # launcher here; brightnessctl and pulseaudio are in systemPackages.
+  programs.sway.extraPackages = with pkgs; [ grim swayidle ];
   programs.hyprlock.enable = true;
   services.displayManager.defaultSession = "none+i3";
 
@@ -279,6 +282,12 @@ in
     libnotify
     betterlockscreen
     pulseaudio
+
+    # Sway — what dotfiles/sway/config adds over the above; grim and swayidle
+    # come with programs.sway
+    waybar
+    slurp
+    wl-clipboard
   ];
 
   # First-boot provisioning: clone the dotfiles repo and run its installer once.

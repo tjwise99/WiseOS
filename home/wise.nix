@@ -76,6 +76,11 @@
   # display. It writes its own unit file, which no Dotbot link claims.
   services.polkit-gnome.enable = true;
 
+  # NixOS's session wrapper brings graphical-session.target up before Sway has
+  # exported its display, so the agent's first start fails; Sway's
+  # sway-session.target starts it again once the display is in the environment.
+  systemd.user.services.polkit-gnome.Install.WantedBy = [ "sway-session.target" ];
+
   programs.home-manager.enable = true;
 
   # silence the news alerts that pop up when rebuilding
