@@ -109,29 +109,38 @@ in
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
 
-  # The greeter, greetd running ReGreet, wears the desktop's GTK look. Its
-  # background is the lock screen's image, which dotfiles' theme/session.sh
-  # copies to $GREETER_WALLPAPER at every login: the greeter cannot read ~, and a
-  # wallpaper change reaches it without a rebuild. Until the first login writes
-  # it, ReGreet shows the theme's plain background.
-  programs.regreet = {
+  # The greeter, greetd running nwg-hello: user, session and password on one
+  # form, remembering the last user and session, in the desktop's GTK look. It
+  # needs a layer-shell compositor, so it runs in a bare Sway. Its background is
+  # the lock screen's image, which dotfiles' theme/session.sh copies to
+  # $GREETER_WALLPAPER at every login: the greeter cannot read ~, and a
+  # wallpaper change reaches it without a rebuild.
+  services.greetd = {
     enable = true;
-    theme.name = look.theme;
-    cursorTheme.name = look.cursor;
-    font = {
-      name = "DejaVu Sans";
-      package = pkgs.dejavu_fonts;
-    };
-    settings = {
-      background = {
-        path = greeterWallpaper;
-        fit = "Cover";
-      };
-      GTK.application_prefer_dark_theme = true;
-    };
+    settings.default_session.command =
+      let
+        settings = pkgs.writeText "nwg-hello.json" (builtins.toJSON {
+          session_dirs = [ "${config.services.displayManager.sessionData.desktops}/share/wayland-sessions" ];
+          custom_sessions = [ ];
+          gtk-theme = look.theme;
+          gtk-cursor-theme = look.cursor;
+          prefer-dark-theme = true;
+        });
+        style = pkgs.writeText "nwg-hello.css" ''
+          window { background-image: url("file://${greeterWallpaper}"); background-size: cover; }
+          #form-wrapper { background-color: alpha(@theme_bg_color, 0.9); }
+        '';
+        sway = pkgs.writeText "nwg-hello-sway" ''
+          exec "${lib.getExe pkgs.nwg-hello} -c ${settings} -s ${style}; swaymsg exit"
+        '';
+      in
+      "${lib.getExe config.programs.sway.package} --config ${sway}";
   };
   environment.sessionVariables.GREETER_WALLPAPER = greeterWallpaper;
-  systemd.tmpfiles.rules = [ "d ${dirOf greeterWallpaper} 0755 wise users -" ];
+  systemd.tmpfiles.rules = [
+    "d ${dirOf greeterWallpaper} 0755 wise users -"
+    "d /var/cache/nwg-hello 0755 greeter greeter -"
+  ];
 
   # The same look for the session's GTK apps, in both places GTK reads it.
   # /etc/xdg's settings.ini reaches every GTK app, wrapped or not — including
@@ -356,6 +365,8 @@ in
     opencloud-desktop
     libnotify
     pulseaudio
+    adwaita-icon-theme  # the cursor `look` names
+    gnome-themes-extra  # the GTK theme `look` names
   ];
 
   # First-boot provisioning: clone the dotfiles repo and run its installer once.
