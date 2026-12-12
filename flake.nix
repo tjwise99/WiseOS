@@ -86,6 +86,13 @@
       # they disagree, H.264 streams show no video (error 2012). Drop this once
       # nixos-26.05's discord loads the build the client downloads.
       #
+      # mise: projects pin tools in their own mise.toml, and their CI runs
+      # current mise. An older mise does not read the trust records a newer one
+      # wrote (2026.5 and 2026.10 both rejected 2026.12's), so it takes trusted
+      # projects for untrusted and `mise prune` removes their pins. Unstable
+      # keeps that gap small; after any move to an older mise, re-run
+      # `mise trust` in each project before pruning.
+      #
       # claude-code's wrapper puts its alsa-lib on LD_LIBRARY_PATH, which every
       # command it runs inherits. Unstable's alsa-lib needs a newer glibc than
       # 26.05's nix-ld loader, so a prebuilt binary run under it (WiseKiosk's
@@ -99,7 +106,7 @@
           };
         in
         {
-          inherit (unstable) brave discord vscode;
+          inherit (unstable) brave discord mise vscode;
           claude-code = unstable.claude-code.override { inherit (prev) alsa-lib; };
         };
 
