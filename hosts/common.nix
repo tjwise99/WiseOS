@@ -48,8 +48,8 @@ let
         esac
         text=$(jq -r '"\(.message)\n\n\(.prompt // "Password:")"
           | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")' <<<"$msg")
-        if password=$(zenity --entry --hide-text --title="Authentication" --text="$retry$text" 2>/dev/null); then
-          PASSWORD="$password" jq -nc '{action: "authenticate", password: env.PASSWORD}'
+        if reply=$(zenity --entry --hide-text --title="Authentication" --text="$retry$text" 2>/dev/null); then
+          PASSWORD="$reply" jq -nc '{action: "authenticate", password: env.PASSWORD}'
         else
           echo '{"action":"cancel"}'
         fi
