@@ -4,6 +4,14 @@
 { config, pkgs, lib, ... }:
 
 let
+  # The desktop's GTK look, which the greeter and the session's dconf both read.
+  look = {
+    theme = "Adwaita-dark";
+    cursor = "Adwaita";
+    cursorSize = 24;
+  };
+  greeterWallpaper = "/var/lib/greeter-wallpaper/wallpaper.png";
+
   # theme.sh's gtk source reads the active GTK theme through gi, which needs the
   # bindings and the introspection typelibs for everything it imports. Wrapped
   # rather than exported into the session: the typelibs live in each library's
@@ -101,9 +109,79 @@ in
   time.timeZone = "America/New_York";
   i18n.defaultLocale = "en_US.UTF-8";
 
-  # lightdm's greeter runs on X; the session is Sway.
-  services.xserver.enable = true;
-  services.xserver.xkb.layout = "us";
+  # The greeter, greetd running nwg-hello: user, session and password on one
+  # form, remembering the last user and session, in the desktop's GTK look. It
+  # needs a layer-shell compositor, so it runs in a bare Sway. Its background is
+  # the lock screen's image, which dotfiles' theme/session.sh copies to
+  # $GREETER_WALLPAPER at every login: the greeter cannot read ~, and a
+  # wallpaper change reaches it without a rebuild.
+  services.greetd = {
+    enable = true;
+    settings.default_session.command =
+      let
+        settings = pkgs.writeText "nwg-hello.json" (builtins.toJSON {
+          session_dirs = [ "${config.services.displayManager.sessionData.desktops}/share/wayland-sessions" ];
+          custom_sessions = [ ];
+          gtk-theme = look.theme;
+          gtk-cursor-theme = look.cursor;
+          prefer-dark-theme = true;
+        });
+        style = pkgs.writeText "nwg-hello.css" ''
+          window { background-image: url("file://${greeterWallpaper}"); background-size: cover; }
+          #form-wrapper { background-color: alpha(@theme_bg_color, 0.9); }
+        '';
+        sway = pkgs.writeText "nwg-hello-sway" ''
+          exec "${lib.getExe pkgs.nwg-hello} -c ${settings} -s ${style}; swaymsg exit"
+        '';
+      in
+      "${lib.getExe config.programs.sway.package} --config ${sway}";
+  };
+  environment.sessionVariables.GREETER_WALLPAPER = greeterWallpaper;
+  systemd.tmpfiles.rules = [
+    "d ${dirOf greeterWallpaper} 0755 wise users -"
+    "d /var/cache/nwg-hello 0755 greeter greeter -"
+  ];
+
+  # The same look for the session's GTK apps, in both places GTK reads it.
+  # /etc/xdg's settings.ini reaches every GTK app, wrapped or not — including
+  # theme.sh's gtk source, which renders the bar, terminal and borders from it.
+  # dconf is what the settings portal reads, and so how GTK4 and libadwaita apps
+  # learn to be dark; GTK3 prefers it to settings.ini where it can find the
+  # schemas.
+  environment.etc."xdg/gtk-3.0/settings.ini".text = ''
+    [Settings]
+    gtk-theme-name=${look.theme}
+    gtk-cursor-theme-name=${look.cursor}
+    gtk-cursor-theme-size=${toString look.cursorSize}
+    gtk-application-prefer-dark-theme=1
+    gtk-xft-antialias=1
+    gtk-xft-hinting=1
+    gtk-xft-hintstyle=hintslight
+    gtk-xft-rgba=rgb
+  '';
+  environment.etc."xdg/gtk-4.0/settings.ini".text = ''
+    [Settings]
+    gtk-cursor-theme-name=${look.cursor}
+    gtk-cursor-theme-size=${toString look.cursorSize}
+    gtk-application-prefer-dark-theme=1
+  '';
+  programs.dconf.profiles.user.databases = [
+    {
+      settings."org/gnome/desktop/interface" = {
+        gtk-theme = look.theme;
+        color-scheme = "prefer-dark";
+        cursor-theme = look.cursor;
+        cursor-size = lib.gvariant.mkInt32 look.cursorSize;
+        font-antialiasing = "rgba";
+        font-hinting = "slight";
+        font-rgba-order = "rgb";
+      };
+    }
+  ];
+
+  # Electron and Chromium apps run as native Wayland clients rather than under
+  # XWayland.
+  environment.sessionVariables.NIXOS_OZONE_WL = "1";
 
   programs.sway.enable = true;
   # The module's defaults add foot, wmenu and swaylock, which only clutter the
@@ -119,11 +197,15 @@ in
   home-manager.users.wise.systemd.user.services.polkit-gnome.Install.WantedBy = [
     "sway-session.target"
   ];
-  services.displayManager.defaultSession = "sway";
 
   # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
   # load; without the daemon it logs the refusal and runs at normal priority.
   security.rtkit.enable = true;
+
+  # PipeWire's X11 bell module connects to XWayland at login and segfaults
+  # PipeWire when that connection drops. Wayland clients ring no X bell.
+  services.pipewire.extraConfig.pipewire."10-no-x11-bell"."context.properties"."module.x11.bell" =
+    false;
 
   # Powered at boot so a trusted device reconnects without anyone opening
   # bluetui.
@@ -143,7 +225,7 @@ in
 
   # enable a gnome-keyring so we have a manager for that
   services.gnome.gnome-keyring.enable = true;
-  security.pam.services.lightdm.enableGnomeKeyring = true;
+  security.pam.services.greetd.enableGnomeKeyring = true;
 
   programs.zsh.enable = true;
 
@@ -281,9 +363,10 @@ in
     brave
     discord
     opencloud-desktop
-    xrdb                # merges ~/.Xresources into XWayland
     libnotify
     pulseaudio
+    adwaita-icon-theme  # the cursor `look` names
+    gnome-themes-extra  # the GTK theme `look` names
   ];
 
   # First-boot provisioning: clone the dotfiles repo and run its installer once.
@@ -362,9 +445,9 @@ in
     # Log straight into Sway. Without a session nothing execs theme/session.sh, so
     # the whole theme pipeline — the part with no equivalent on the metal path
     # yet — cannot be exercised here at all.
-    services.displayManager.autoLogin = {
-      enable = true;
+    services.greetd.settings.initial_session = {
       user = "wise";
+      command = "sway";
     };
 
     # The laptop's own key, so the forwarded port is reachable without a tty to

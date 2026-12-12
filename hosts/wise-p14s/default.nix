@@ -18,6 +18,10 @@
   # the password field, so its PAM stack takes the password only.
   security.pam.services.hyprlock.fprintAuth = false;
 
+  # The greeter takes the password only: it is what unlocks gnome-keyring at
+  # login, which a fingerprint cannot.
+  security.pam.services.greetd.fprintAuth = false;
+
   # Battery longevity: charge only when below 75% and stop at 80%, held by the
   # firmware. thinkpad_acpi adds the threshold files after the battery's udev
   # add event, so a udev rule writes before they exist; this waits for them and
