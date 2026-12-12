@@ -71,7 +71,6 @@ install -m 644 "$ovmf/FV/OVMF_VARS.fd" "$work/vars.fd"
 mkdir -p "$work/home/.config/test" "$work/home/.cache" "$work/home/dotfiles/.git" "$work/home/.local/state"
 echo kept >"$work/home/.config/test/kept"
 echo dropped >"$work/home/.cache/dropped"
-touch "$work/home/.dotfiles-provisioned"
 for state in home-manager nix; do
     if [ -e "$HOME/.local/state/$state" ]; then cp -a "$HOME/.local/state/$state" "$work/home/.local/state/"; fi
 done

@@ -107,22 +107,20 @@ grep -rl "$(sudo cat /run/secrets-for-users/wise_password_hash)" /nix/store 2>/d
 ```
 
 The wifi networks this laptop knew are already saved, so the network comes up by itself.
-`dotfiles-provision` finds `~/dotfiles` and its `~/.dotfiles-provisioned` marker in the copied home,
-so it skips the install. Everything else that lives in your home — SSH keys,
+`dotfiles-provision` finds `~/dotfiles` in the copied home, so it clones nothing. Home Manager has
+already linked the configs into it. Everything else that lives in your home — SSH keys,
 the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
 
-**Rebuild what the copy left out.** The runtimes are not on this disk yet. The dotfiles install
-puts back the global set with what rides on it — npm globals such as the Claude status line, rustup
-components such as grcov's `llvm-tools` — then each project takes its own pins and environment as
-you next work in it:
+**Rebuild what the copy left out.** The global runtimes come from Nix, so only what each tool
+fetches for itself is missing: Neovim's language servers, then each project's own pins and
+environment as you next work in it:
 
 ```sh
-cd ~/dotfiles && ./install                       # mise runtimes, npm globals, rust components
 nvim --headless +MasonToolsInstallSync +qa       # Neovim's language servers
 cd ~/code/<project> && mise install && uv sync   # or npm ci, for a node_modules
 ```
 
-npm, Go and cargo refill their caches on the next build.
+npm and Go refill their caches on the next build.
 
 **Check the battery limit.** The P14s charges only below 75% and stops at 80%; confirm the firmware
 took it — this should print `75` then `80`:

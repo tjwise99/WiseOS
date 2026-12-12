@@ -118,6 +118,7 @@
         inherit pkgs;
         modules = [
           ./home/wise.nix
+          ./home/wsl.nix
           {
             targets.genericLinux.enable = true;
             home.username = username;
@@ -137,15 +138,21 @@
           {
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
-            home-manager.users.wise = import ./home/wise.nix;
+            # A real file in the way of a link is moved aside to <name>.hm-backup
+            # rather than failing the first activation.
+            home-manager.backupFileExtension = "hm-backup";
+            home-manager.users.wise.imports = [
+              ./home/wise.nix
+              ./home/graphical-session.nix
+            ];
           }
         ];
       };
     in
     {
       homeConfigurations = {
-        # The Ubuntu WSL box, on the same home/wise.nix:
-        #     home-manager switch --flake .#wsl
+        # The Ubuntu WSL box: home/wise.nix plus home/wsl.nix.
+        #     home-manager switch -b hm-backup --flake .#wsl
         wsl = genericLinuxHome "tjwise";
       };
 

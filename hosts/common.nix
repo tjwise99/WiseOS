@@ -315,15 +315,15 @@ in
     noto-fonts-color-emoji
   ];
 
-  # The dotfiles-managed Python is mise's prebuilt interpreter, not a Nix one, so
-  # its OpenSSL carries the upstream-default trust path — /etc/ssl/cert.pem —
+  # A Python that mise installs for a project is a prebuilt interpreter, not a
+  # Nix one, so its OpenSSL carries the upstream-default trust path — /etc/ssl/cert.pem —
   # which NixOS does not create (it ships /etc/ssl/certs/ca-certificates.crt
   # instead). With no SSL_CERT_FILE exported either, that Python falls back to the
   # missing default and every TLS verify dies with CERTIFICATE_VERIFY_FAILED,
   # while Nix-wrapped tools like curl are unaffected. Point the compiled-in
   # default at the bundle NixOS already generates. A file rather than an
   # SSL_CERT_FILE session variable so it also reaches non-login shells and system
-  # services (dotfiles-provision below), which the session-variable path misses.
+  # services, which the session-variable path misses.
   environment.etc."ssl/cert.pem".source =
     config.environment.etc."ssl/certs/ca-certificates.crt".source;
 
@@ -331,18 +331,11 @@ in
     git
     vim
     vscode.fhs
-    
-    # Required by dotfiles' ./install. dotbot runs shell: steps with $SHELL,
-    # and NixOS's /etc/zshenv sources /etc/set-environment, which assigns PATH
-    # rather than extending it — so the unit's own `path` is discarded as soon
-    # as a shell step runs. Only what is declared here survives that.
+
     gtkPython
+    # C toolchain for cgo and projects' own builds
     gnumake
     gcc
-    gnutar
-    gzip
-    unzip
-    curl
 
     # Desktop — derived from the exec targets in dotfiles/sway/config
     alacritty
@@ -369,16 +362,18 @@ in
     gnome-themes-extra  # the GTK theme `look` names
   ];
 
-  # First-boot provisioning: clone the dotfiles repo and run its installer once.
+  # First-boot provisioning: clone the dotfiles repo, once. Home Manager's links
+  # point into the checkout, so they dangle until this finishes.
   #
   # Not a home.activation step — that runs inside home-manager-wise.service,
-  # which has TimeoutStartSec=5m, and the install builds gh-review with cargo.
+  # which has TimeoutStartSec=5m, and the clone retries on a network that may
+  # not be up yet.
   systemd.services.dotfiles-provision = {
-    description = "Clone dotfiles and run its installer, once";
+    description = "Clone the dotfiles repo, once";
     wantedBy = [ "multi-user.target" ];
     after = [ "nix-daemon.socket" ];
 
-    path = with pkgs; [ bash python3 git openssh curl unzip gnutar gzip gnumake gcc coreutils ];
+    path = with pkgs; [ git openssh ];
 
     serviceConfig = {
       Type = "oneshot";
@@ -403,11 +398,7 @@ in
           sleep 15
         done
       fi
-      [ -d dotfiles/.git ] || { echo "no network — run ./install by hand"; exit 1; }
-
-      if [ ! -e "$HOME/.dotfiles-provisioned" ]; then
-        cd dotfiles && ./install && touch "$HOME/.dotfiles-provisioned"
-      fi
+      [ -d dotfiles/.git ] || { echo "no network — clone https://github.com/tjwise99/dotfiles.git into ~ by hand"; exit 1; }
     '';
   };
 
@@ -426,7 +417,7 @@ in
     sops.secrets = lib.mkForce { };
     users.users.wise.initialPassword = "changeme";
 
-    # The default is 1 core and 1024M. Compiling the Go and Rust toolchains in
+    # The default is 1 core and 1024M. Compiling Go projects in
     # that is slow at best, and low memory is a good candidate for the failure
     # you just hit — Go's runtime reports allocation and thread-creation
     # failures in ways that read like concurrency bugs.

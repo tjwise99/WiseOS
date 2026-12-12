@@ -1,20 +1,53 @@
-{ pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
-# Userland, shared by every host: the Ubuntu WSL box and the NixOS laptops.
-# Nothing here may need X, a radio or particular hardware — that belongs in
-# hosts/.
+# Everything every machine gets: the Ubuntu WSL box and the NixOS laptops. The
+# laptops add graphical-session.nix and the WSL box adds wsl.nix, chosen by the
+# imports in flake.nix. Nothing here may need X, a radio or particular hardware
+# — that belongs in hosts/.
 #
 # home.username and home.homeDirectory are absent on purpose: flake.nix supplies
 # them per output, and the NixOS module derives them from users.users.wise.
 
+let
+  # ccstatusline is a bundled dist/ with no dependencies, so it is the npm
+  # tarball's files run by Nix's node. The version here is the pin.
+  ccstatusline = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+    pname = "ccstatusline";
+    version = "2.2.34";
+    src = pkgs.fetchurl {
+      url = "https://registry.npmjs.org/ccstatusline/-/ccstatusline-${finalAttrs.version}.tgz";
+      hash = "sha256-QFLRn4cDd34K01TxejG6dGa4j8ub8smSllqn401f34E=";
+    };
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    dontBuild = true;
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out/lib/ccstatusline
+      cp -r dist package.json $out/lib/ccstatusline/
+      makeWrapper ${lib.getExe pkgs.nodejs_24} $out/bin/ccstatusline \
+        --add-flags $out/lib/ccstatusline/dist/ccstatusline.js
+      runHook postInstall
+    '';
+    meta.mainProgram = "ccstatusline";
+  });
+
+  # nixpkgs' gh-dash with the local patch: the is:blocked filter token, which
+  # cannot run server-side (GitHub's search index does not carry issue
+  # dependencies), and the switcher without the notifications view.
+  gh-dash = pkgs.gh-dash.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./gh-dash.patch ];
+  });
+
+  # Each link points at the live checkout, so editing a file in ~/dotfiles
+  # takes effect at once. Whole directories are linked, never their files: apps
+  # write new files into them (skills' trash, theme output, the plugin lock).
+  link = p: config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/${p}";
+in
+
 {
-  # Packages only, deliberately.
-  #
-  # Every dotfile in $HOME is a Dotbot symlink into ~/dotfiles. Home Manager
-  # wants to own those same paths and refuses to clobber files it did not
-  # create, so the two would contend the moment this file grows a `programs.*`
-  # block that writes config. Migrating a path means removing it from
-  # profiles/base.conf.yaml in the same change — one at a time, on purpose.
+  # The one definition of `link`, for graphical-session.nix and wsl.nix.
+  lib.dotfiles.link = link;
+
   home.packages = with pkgs; [
     bat
     tree
@@ -29,7 +62,24 @@
     # browser driving functionality
     playwright-driver.browsers
 
-    # Precedence against mise's tools is set in dotfiles' README (Toolchain).
+    # Runtimes. Majors are named so a flake.lock bump cannot change one silently.
+    python313            # mason validates requires-python, and some tools need < 3.14
+    nodejs_24
+    go_1_26
+    uv
+    neovim
+    mise                 # only for projects that pin their own tools
+    tree-sitter          # the CLI; nvim-treesitter compiles its parsers with it
+
+    # mason.nvim downloads and unpacks tool archives with these, on every host.
+    curl
+    gnutar
+    gzip
+    unzip
+
+    ccstatusline
+    gh-dash
+
     gitleaks
     gh
     jq
@@ -41,8 +91,7 @@
     bitwarden-cli        # bw
 
     # Only the jupyter* entry points: the jupyter env also ships python and
-    # python3, which would give a second interpreter that is not mise's, the one
-    # dotfiles installs for mason and scripts.
+    # python3, which would give a second interpreter beside python313.
     (runCommand "jupyter-bin" { } ''
       mkdir -p $out/bin
       ln -s ${jupyter}/bin/jupyter* $out/bin/
@@ -67,13 +116,98 @@
  # Tell Playwright where to find the Nix-bundled browser binaries
   home.sessionVariables = {
     PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
-   };
+    GOPATH = "${config.home.homeDirectory}/.local/share/go";
+  };
+
+  home.file = {
+    ".profile".source = link "shell/profile";
+    ".zshenv".source = link "zsh/zshenv";
+    ".zshrc".source = link "zsh/zshrc";
+    ".p10k.zsh".source = link "zsh/p10k.zsh";
+    ".gitconfig".source = link "git/gitconfig";
+    ".local/bin/clip".source = link "bin/clip";
+    ".local/bin/claude-spawn".source = link "bin/claude-spawn";
+
+    # ~/.claude also holds projects/, history.jsonl and caches, so its children
+    # are linked one by one.
+    ".claude/CLAUDE.md".source = link "claude/CLAUDE.md";
+    ".claude/settings.json".source = link "claude/settings.json";
+    ".claude/agents".source = link "claude/agents";
+    ".claude/skills".source = link "claude/skills";
+    ".claude/commands".source = link "claude/commands";
+    ".claude/mods".source = link "claude/mods";
+    ".claude/reviews".source = link "claude/reviews";
+
+    # The startup file only: profile_default also holds history.sqlite and
+    # security/.
+    ".ipython/profile_default/startup/00-debugpy.py".source = link "ipython/startup/00-debugpy.py";
+  };
+
+  xdg.configFile = {
+    "git/ignore".source = link "git/ignore";
+    "git/hooks/pre-commit".source = link "git/hooks/pre-commit";
+
+    # config.yml only: hosts.yml beside it holds the account and token.
+    "gh/config.yml".source = link "gh/config.yml";
+    "gh-dash/config.yml".source = link "gh-dash/config.yml";
+
+    "ranger".source = link "ranger";
+    "htop".source = link "htop";
+    "ccstatusline".source = link "ccstatusline";
+    "nvim".source = link "nvim";
+  };
+
+  xdg.dataFile = {
+    # gh runs the extension at extensions/<name>/<name>. programs.gh.extensions
+    # would do this, but only with programs.gh on, which writes its own
+    # gh/config.yml over the linked one. force replaces the binary a
+    # `gh extension install` left there.
+    "gh/extensions/gh-dash/gh-dash" = {
+      source = "${gh-dash}/bin/gh-dash";
+      force = true;
+    };
+
+    # One path on every host for zshrc to read the plugins from.
+    "zsh/plugins".source = pkgs.linkFarm "zsh-plugins" [
+      { name = "powerlevel10k"; path = "${pkgs.zsh-powerlevel10k}/share/zsh-powerlevel10k"; }
+      { name = "zsh-autosuggestions"; path = "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions"; }
+      { name = "zsh-history-substring-search"; path = "${pkgs.zsh-history-substring-search}/share/zsh-history-substring-search"; }
+      { name = "zsh-syntax-highlighting"; path = "${pkgs.zsh-syntax-highlighting}/share/zsh-syntax-highlighting"; }
+      { name = "zsh-completions"; path = "${pkgs.zsh-completions}/share/zsh/site-functions"; }
+    ];
+  };
+
+  systemd.user.services.dotfiles-sync = {
+    Unit = {
+      Description = "Sync the dotfiles repo with origin";
+      After = [ "network-online.target" ];
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = "%h/dotfiles/tools/sync.sh";
+    };
+  };
+
+  # OnCalendar rather than OnUnitActiveSec: Persistent= only catches up missed
+  # runs for calendar timers, which is what a laptop that is often closed needs.
+  systemd.user.timers.dotfiles-sync = {
+    Unit.Description = "Sync the dotfiles repo every 20 minutes";
+    Timer = {
+      OnCalendar = "*:0/20";
+      Persistent = true;
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+
+  # Ages out stale Claude Code scratch so the RAM-backed /tmp does not fill.
+  # %U is the numeric uid, which differs between the laptops and the WSL user.
+  systemd.user.tmpfiles.rules = [ "e /tmp/claude-%U - - - am:3d" ];
 
   # The one polkit agent, so every host authenticates root the same way
   # (pkexec): polkit-gnome shows PAM's prompts, which is the fingerprint on a
   # host with a reader and the password elsewhere. The one exception to "no X
   # here": WSL reaches this file and no hosts/ entry, and WSLg supplies the
-  # display. It writes its own unit file, which no Dotbot link claims.
+  # display.
   services.polkit-gnome.enable = true;
 
   programs.home-manager.enable = true;
