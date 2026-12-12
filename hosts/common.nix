@@ -105,6 +105,10 @@ in
   services.xserver.windowManager.i3.enable = true;
   services.xserver.xkb.layout = "us";
 
+  # i3 ships no polkit agent, so anything polkit gates behind a password
+  # (fprintd-enroll, fwupdmgr update) is refused outright instead of prompting.
+  security.soteria.enable = true;
+
   # Powered at boot so a trusted device reconnects without anyone opening
   # bluetui.
   hardware.bluetooth = {
