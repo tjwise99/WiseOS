@@ -204,7 +204,9 @@ that parity.
 **The session can beat provisioning.** A login while `dotfiles-provision` is still compiling,
 before `~/.config/sway` exists, gets Sway's packaged config. `swaymsg reload` would find the new
 one, but Sway runs `exec` lines only at login, so the theme, the bar, the idle lock and the lid
-handling would still be missing. Log out once the unit has finished.
+handling would still be missing. Log out once the unit has finished. The packaged config's terminal
+and launcher keys name foot and wmenu, which this config does not install, so that first session
+has no terminal: `$mod+Shift+e` logs out, or use a TTY.
 
 **The VM runner passes QEMU no video device at all.** `-vga qxl` gives Sway one, and it renders
 there with no further setting.
