@@ -28,34 +28,6 @@ let
         ]}"
     '';
   };
-
-  # cmd-polkit's prompt: one JSON request per line on stdin, one reply on
-  # stdout. The same zenity entry as SUDO_ASKPASS; Cancel cancels. The message
-  # is escaped because zenity renders --text as Pango markup. The password
-  # reaches jq through the environment, never argv, which /proc exposes to
-  # every user.
-  polkitZenity = pkgs.writeShellApplication {
-    name = "polkit-zenity";
-    runtimeInputs = [ pkgs.zenity pkgs.jq ];
-    text = ''
-      retry=""
-      while read -r msg; do
-        action=$(jq -r '.action' <<<"$msg" 2>/dev/null) || continue
-        case "$action" in
-          "authorization response") retry="Wrong password, try again."$'\n\n'; continue ;;
-          "request password") ;;
-          *) continue ;;
-        esac
-        text=$(jq -r '"\(.message)\n\n\(.prompt // "Password:")"
-          | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")' <<<"$msg")
-        if reply=$(zenity --entry --hide-text --title="Authentication" --text="$retry$text" 2>/dev/null); then
-          PASSWORD="$reply" jq -nc '{action: "authenticate", password: env.PASSWORD}'
-        else
-          echo '{"action":"cancel"}'
-        fi
-      done
-    '';
-  };
 in
 
 {
@@ -135,14 +107,16 @@ in
 
   # i3 ships no polkit agent, so anything polkit gates behind a password
   # (fprintd-enroll, fwupdmgr update) is refused outright instead of prompting.
-  # cmd-polkit has no UI of its own and hands each request to polkitZenity.
+  # polkit-gnome's dialog also shows PAM's own messages, so on a host with a
+  # fingerprint reader it asks for the finger before falling back to the
+  # password, and on one without it asks for the password.
   systemd.user.services.polkit-agent = {
-    description = "polkit authentication agent prompting through zenity";
+    description = "polkit authentication agent";
     wantedBy = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
     serviceConfig = {
-      ExecStart = "${lib.getExe pkgs.cmd-polkit} --serial --command ${lib.getExe polkitZenity}";
+      ExecStart = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
       Restart = "on-failure";
       RestartSec = 1;
     };
