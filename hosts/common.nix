@@ -28,6 +28,27 @@ let
         ]}"
     '';
   };
+
+  # cmd-polkit's prompt: one JSON request per line on stdin, one reply on
+  # stdout. The same zenity entry as SUDO_ASKPASS; Cancel cancels. The message
+  # is escaped because zenity renders --text as Pango markup.
+  polkitZenity = pkgs.writeShellApplication {
+    name = "polkit-zenity";
+    runtimeInputs = [ pkgs.zenity pkgs.jq ];
+    text = ''
+      while read -r msg; do
+        action=$(jq -r '.action' <<<"$msg" 2>/dev/null) || continue
+        [ "$action" = "request password" ] || continue
+        text=$(jq -r '"\(.message)\n\n\(.prompt // "Password:")"
+          | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;")' <<<"$msg")
+        if password=$(zenity --entry --hide-text --title="Authentication" --text="$text" 2>/dev/null); then
+          jq -nc --arg p "$password" '{action: "authenticate", password: $p}'
+        else
+          echo '{"action":"cancel"}'
+        fi
+      done
+    '';
+  };
 in
 
 {
@@ -107,7 +128,17 @@ in
 
   # i3 ships no polkit agent, so anything polkit gates behind a password
   # (fprintd-enroll, fwupdmgr update) is refused outright instead of prompting.
-  security.soteria.enable = true;
+  # cmd-polkit has no UI of its own and hands each request to polkitZenity.
+  systemd.user.services.polkit-agent = {
+    description = "polkit authentication agent prompting through zenity";
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    serviceConfig = {
+      ExecStart = "${lib.getExe pkgs.cmd-polkit} --serial --command ${lib.getExe polkitZenity}";
+      Restart = "on-failure";
+    };
+  };
 
   # Powered at boot so a trusted device reconnects without anyone opening
   # bluetui.
