@@ -1,0 +1,14 @@
+# What `install-host` leaves out of the home it copies: rsync --exclude-from
+# patterns, relative to the home. Each one is rebuilt on the new laptop by the
+# tool that owns it; docs/install.md (First boot) says how.
+/.cache/
+/.npm/
+/.local/share/Trash/
+/.config/Code/CachedExtensionVSIXs/
+/.local/share/go/pkg/mod/
+/.local/share/cargo/registry/
+/.local/share/mise/installs/
+/.local/share/rustup/toolchains/
+/.local/share/nvim/mason/
+/code/**/.venv/
+/code/**/node_modules/
