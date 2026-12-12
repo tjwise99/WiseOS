@@ -17,9 +17,11 @@ one's, and the host's real hardware file is waiting in this checkout to be commi
 would refuse to start the installed system. In the firmware setup (F1 at power-on on a ThinkPad):
 *Security → Secure Boot → Off*. F12 at power-on is the boot menu for the USB.
 
-**Your home comes across whole**, so nothing in it needs saving first: SSH keys, the GitHub login in
+**Your home comes across**, so nothing in it needs saving first: SSH keys, the GitHub login in
 the keyring, `~/dotfiles` and its unsynced `local/`, `~/code`, browser and Claude state, and the age
-key at `~/.config/sops/age/keys.txt`. Only `~/.cache` is left behind; apps rebuild it.
+key at `~/.config/sops/age/keys.txt`. What [`scripts/home-copy.exclude`](../scripts/home-copy.exclude)
+names is left behind — caches, toolchains, and each project's `.venv` and `node_modules` — and is
+rebuilt at first boot.
 
 **Your wifi comes across too.** iwd's saved networks in `/var/lib/iwd` travel with the install
 (read with `sudo` on the old laptop), never through this repo.
@@ -66,7 +68,7 @@ ip -brief address          # the address for the next step
 ```
 
 Both laptops need to be on the same network; a guest network that isolates its clients will not
-do. Ethernet on both makes the home copy — about 47 GB — far quicker.
+do. Ethernet on both makes the home copy — about 30 GB — far quicker.
 
 **On the old laptop**, close Brave and Claude Code so their databases are not copied mid-write,
 then from this checkout:
@@ -85,7 +87,7 @@ and disk, and erases nothing until you type the host's name. Then, each step rep
    the age key at `/var/lib/sops-nix/key.txt` and the wifi networks in `/var/lib/iwd`, and run
    `nixos-install`.
 3. **Check** that `wise` and `root` got their password hash. root shares wise's password.
-4. **Copy your home** into `/mnt/home/wise` with rsync. The files keep uid 1000 and gid 100, which
+4. **Copy your home** into `/mnt/home/wise` with rsync, less `scripts/home-copy.exclude`. The files keep uid 1000 and gid 100, which
    are `wise` and `users` on the new system, so nothing needs `chown`.
 5. **Reboot**, when you say so.
 
@@ -108,6 +110,17 @@ The wifi networks this laptop knew are already saved, so the network comes up by
 `dotfiles-provision` finds `~/dotfiles` and its `~/.dotfiles-provisioned` marker in the copied home,
 so it skips the install. Everything else that lives in your home — SSH keys,
 the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
+
+**Rebuild what the copy left out.** The runtimes are not on this disk yet; install the global set,
+then each project's own pins and environment as you next work in it:
+
+```sh
+mise install                      # from ~: node, go, python, rust, uv, neovim
+nvim --headless +MasonToolsInstallSync +qa      # Neovim's language servers, after mise
+cd ~/code/<project> && mise install && uv sync   # or npm ci, for a node_modules
+```
+
+npm, Go and cargo refill their caches on the next build.
 
 **Check the battery limit.** The P14s charges only below 75% and stops at 80%; confirm the firmware
 took it — this should print `75` then `80`:

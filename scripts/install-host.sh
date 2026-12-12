@@ -83,7 +83,9 @@ facts=$(remote "
     printf 'memory   %s\n' \"\$(free -h | awk '/^Mem:/ { print \$2 }')\"
     printf 'disk     %s\n' \"\$(lsblk -dno SIZE,MODEL $disk)\"
 ")
-home_size=$(du -sh --exclude="$home/.cache" "$home" | cut -f1)
+excludes="$repo/scripts/home-copy.exclude"
+# A dry run against a path that does not exist sizes exactly what the copy sends.
+home_size=$(rsync -an --stats -h --exclude-from="$excludes" "$home/" /nonexistent/ | grep '^Total file size' | cut -d' ' -f4)
 
 extra=$(mktemp -d)
 trap 'rm -rf "$extra"' EXIT
@@ -102,7 +104,7 @@ if [ -d /var/lib/iwd ]; then
 fi
 
 title "$(gum style --bold "Install $host")" "" "$facts" \
-    "home     $home ($home_size, without .cache)" \
+    "home     $home ($home_size, without scripts/home-copy.exclude)" \
     "wifi     $wifi saved network(s) from this machine" "" \
     "$(gum style --foreground 1 "Everything on $disk will be erased.")"
 
@@ -136,7 +138,7 @@ for account in wise root; do
 done
 
 step "Copying $home"
-copy=(rsync -aHAX --numeric-ids --info=progress2 --exclude=/.cache/
+copy=(rsync -aHAX --numeric-ids --info=progress2 --exclude-from="$excludes"
     -e "ssh ${ssh_opts[*]}" "$home/" "root@$address:/mnt/home/wise/")
 "${copy[@]}" || die "the copy stopped; the system is installed, so resume it with: ${copy[*]}"
 ok "home copied"

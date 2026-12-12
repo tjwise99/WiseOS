@@ -33,10 +33,11 @@ check-recipes:
     bash scripts/check-recipes.sh
 
 [group('checks')]
-[doc('install-host builds, which shellchecks it, and its VM test passes shellcheck')]
+[doc('install-host builds, which shellchecks it, its tests pass shellcheck, and its home excludes hold')]
 check-install-host:
     nix build --no-link .#install-host
-    nix run "$(scripts/nixpkgs-pin.sh)#shellcheck" -- tests/install-host-vm.sh
+    nix run "$(scripts/nixpkgs-pin.sh)#shellcheck" -- tests/install-host-vm.sh tests/home-copy-exclude.sh
+    nix shell "$(scripts/nixpkgs-pin.sh)#rsync" -c bash tests/home-copy-exclude.sh
 
 [doc('Everything CI runs. CI runs this recipe, so the two cannot drift')]
 verify: check-recipes check-privacy check-secrets check-sops check-lint check-eval check-install-host
