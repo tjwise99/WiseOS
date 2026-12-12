@@ -87,8 +87,8 @@ and disk, and erases nothing until you type the host's name. Then, each step rep
    the age key at `/var/lib/sops-nix/key.txt` and the wifi networks in `/var/lib/iwd`, and run
    `nixos-install`.
 3. **Check** that `wise` and `root` got their password hash. root shares wise's password.
-4. **Copy your home** into `/mnt/home/wise` with rsync, less `scripts/home-copy.exclude`. The files keep uid 1000 and gid 100, which
-   are `wise` and `users` on the new system, so nothing needs `chown`.
+4. **Copy your home** into `/mnt/home/wise` with rsync, less `scripts/home-copy.exclude`. The files
+   keep uid 1000 and gid 100, which are `wise` and `users` on the new system, so nothing needs `chown`.
 5. **Reboot**, when you say so.
 
 The home goes last, so if the copy stops, the system is already installed: the script prints the
@@ -111,12 +111,14 @@ The wifi networks this laptop knew are already saved, so the network comes up by
 so it skips the install. Everything else that lives in your home — SSH keys,
 the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
 
-**Rebuild what the copy left out.** The runtimes are not on this disk yet; install the global set,
-then each project's own pins and environment as you next work in it:
+**Rebuild what the copy left out.** The runtimes are not on this disk yet. The dotfiles install
+puts back the global set with what rides on it — npm globals such as the Claude status line, rustup
+components such as grcov's `llvm-tools` — then each project takes its own pins and environment as
+you next work in it:
 
 ```sh
-mise install                      # from ~: node, go, python, rust, uv, neovim
-nvim --headless +MasonToolsInstallSync +qa      # Neovim's language servers, after mise
+cd ~/dotfiles && ./install                       # mise runtimes, npm globals, rust components
+nvim --headless +MasonToolsInstallSync +qa       # Neovim's language servers
 cd ~/code/<project> && mise install && uv sync   # or npm ci, for a node_modules
 ```
 
