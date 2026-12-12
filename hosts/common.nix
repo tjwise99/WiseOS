@@ -175,6 +175,11 @@ in
   # load; without the daemon it logs the refusal and runs at normal priority.
   security.rtkit.enable = true;
 
+  # PipeWire's X11 bell module connects to XWayland at login and segfaults
+  # PipeWire when that connection drops. Wayland clients ring no X bell.
+  services.pipewire.extraConfig.pipewire."10-no-x11-bell"."context.properties"."module.x11.bell" =
+    false;
+
   # Powered at boot so a trusted device reconnects without anyone opening
   # bluetui.
   hardware.bluetooth = {
