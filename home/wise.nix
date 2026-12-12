@@ -31,6 +31,27 @@ let
     meta.mainProgram = "ccstatusline";
   });
 
+  # mise is the upstream static binary at the version projects' CI pins
+  # (WiseKiosk: jdx/mise-action `version:`). nixpkgs' mise lags it, and a mise
+  # older than a project's mise.lock format cannot read that project, so
+  # `mise prune` takes it for requiring nothing and removes its pins. Bump this
+  # with the projects' pin.
+  mise = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
+    pname = "mise";
+    version = "2026.12.5";
+    src = pkgs.fetchurl {
+      url = "https://github.com/jdx/mise/releases/download/v${finalAttrs.version}/mise-v${finalAttrs.version}-linux-x64-musl";
+      hash = "sha256-o8Y2fgUwK7KGUNoZN+oMHzru8lKnS7HfhMscK7Zw4dg=";
+    };
+    dontUnpack = true;
+    installPhase = ''
+      runHook preInstall
+      install -Dm755 $src $out/bin/mise
+      runHook postInstall
+    '';
+    meta.mainProgram = "mise";
+  });
+
   # nixpkgs' gh-dash with the local patch: the is:blocked filter token, which
   # cannot run server-side (GitHub's search index does not carry issue
   # dependencies), and the switcher without the notifications view.
@@ -68,7 +89,7 @@ in
     go_1_26
     uv
     neovim
-    mise                 # only for projects that pin their own tools
+    mise                 # the pinned binary above; only for projects' own pins
     tree-sitter          # the CLI; nvim-treesitter compiles its parsers with it
 
     # mason.nvim downloads and unpacks tool archives with these, on every host.
