@@ -12,11 +12,7 @@
   # Synaptics 06cb:00f9 reader. Enabling fprintd adds a fingerprint step ahead
   # of the password to every PAM service; the password still works once the
   # fingerprint step times out or fails. Enroll with `fprintd-enroll`.
-  # Except polkit: its agent (cmd-polkit) never shows pam_fprintd's "place your
-  # finger" text, so a fingerprint-first prompt would wait with nothing on
-  # screen. Polkit asks for the password, so its zenity box appears at once.
   services.fprintd.enable = true;
-  security.pam.services.polkit-1.fprintAuth = false;
 
   # Battery longevity: charge only when below 75% and stop at 80%, held by the
   # firmware. thinkpad_acpi adds the threshold files after the battery's udev
