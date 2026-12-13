@@ -233,6 +233,23 @@ in
 
   programs.home-manager.enable = true;
 
+  # The checkout every link points into. Cloned over HTTPS because a fresh
+  # machine has no SSH keys, with an SSH push URL on that clone so
+  # tools/sync.sh can push once a key exists. A failed clone, such as an
+  # offline first boot, warns and leaves activation to finish; the next
+  # activation tries again.
+  home.activation.cloneDotfiles = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ ! -d "${config.home.homeDirectory}/dotfiles/.git" ]; then
+      if run ${lib.getExe pkgs.git} clone https://github.com/tjwise99/dotfiles.git \
+          "${config.home.homeDirectory}/dotfiles"; then
+        run ${lib.getExe pkgs.git} -C "${config.home.homeDirectory}/dotfiles" \
+          remote set-url --push origin git@github.com:tjwise99/dotfiles.git
+      else
+        warnEcho "dotfiles clone failed; the links dangle until the next activation clones it"
+      fi
+    fi
+  '';
+
   # silence the news alerts that pop up when rebuilding
   news.display = "silent";
 

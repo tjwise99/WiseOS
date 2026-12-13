@@ -26,8 +26,8 @@ files the links point at. Nothing in `dotfiles` deploys, installs or checks anyt
 | Path                   | Contents                                                           |
 | ---------------------- | ------------------------------------------------------------------ |
 | `flake.nix`            | Inputs and the outputs, sharing one nixpkgs pin                    |
-| `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer |
-| `home/graphical-session.nix` | Links for a machine with a screen                                   |
+| `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer, the first-run clone of `~/dotfiles` |
+| `home/graphical-session.nix` | The desktop's packages and links for a machine with a screen        |
 | `home/wsl.nix`         | The WSL box's always-on Claude lead session                        |
 | `home/gh-dash.patch`   | The `is:blocked` filter and switcher change applied to nixpkgs' gh-dash |
 | `hosts/common.nix`     | The system every NixOS host shares                                 |
@@ -173,18 +173,15 @@ not a version to bump for freshness; changing it opts into changed stateful defa
 
 ## First boot
 
-`systemd.services.dotfiles-provision` clones [`dotfiles`](https://github.com/tjwise99/dotfiles) once.
-The checkout's `.git` is what makes it idempotent. It is a unit of its own rather than a
-`home.activation` step, because `home-manager-wise.service` has `TimeoutStartSec=5m` and the clone
-retries on a network that may not be up yet. It clones over **HTTPS**, because a fresh machine has
-no SSH keys (`local/` is deliberately unsynced), which means `tools/sync.sh` cannot push until the
-remote is switched:
+Home Manager's activation clones [`dotfiles`](https://github.com/tjwise99/dotfiles) when
+`~/dotfiles/.git` is missing, on every machine, WSL included; installing the Home Manager config is
+the whole bootstrap. On NixOS activation runs at boot, before login, so a fresh machine's first login
+already has its configs. It clones over **HTTPS**, because a fresh machine has no SSH keys (`local/`
+is deliberately unsynced), and sets an SSH push URL on that clone so `tools/sync.sh` can push once a
+key exists. Every later activation finds the checkout and does nothing.
 
-```sh
-git -C ~/dotfiles remote set-url origin git@github.com:tjwise99/dotfiles.git
-```
-
-Until then the shell reports a sync failure at every prompt. That is the chosen trade, not a bug.
+A failed clone, such as an offline first boot, warns and activation carries on: the links are made,
+dangling, and the next activation clones again.
 
 ## What NixOS does not give you
 
@@ -202,18 +199,5 @@ a project that pins its own tools through mise gets prebuilt ones, and mise's No
 `/lib64/ld-linux-x86-64.so.2`, which does not exist. `programs.nix-ld.enable` supplies a loader; its
 default library set already covers `libstdc++` and `libgcc`.
 
-**The session can beat provisioning.** A login while `dotfiles-provision` is still cloning,
-before `~/.config/sway` exists, gets Sway's packaged config. `swaymsg reload` would find the new
-one, but Sway runs `exec` lines only at login, so the theme, the bar, the idle lock and the lid
-handling would still be missing. Log out once the unit has finished. The packaged config's terminal
-and launcher keys name foot and wmenu, which this config does not install, so that first session
-has no terminal: `$mod+Shift+e` logs out, or use a TTY.
-
 **The VM runner passes QEMU no video device at all.** `-vga qxl` gives Sway one, and it renders
 there with no further setting.
-
-## Open
-
-- `wise-p14s`'s hardware file is a stand-in until the install replaces it with the generated one.
-  Its wifi (Qualcomm, `ath11k`), suspend, backlight and amdgpu display are first exercised there,
-  from the installer USB where iterating is still possible.

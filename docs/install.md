@@ -107,7 +107,7 @@ grep -rl "$(sudo cat /run/secrets-for-users/wise_password_hash)" /nix/store 2>/d
 ```
 
 The wifi networks this laptop knew are already saved, so the network comes up by itself.
-`dotfiles-provision` finds `~/dotfiles` in the copied home, so it clones nothing. Home Manager has
+Home Manager's activation finds `~/dotfiles` in the copied home, so it clones nothing, and has
 already linked the configs into it. Everything else that lives in your home — SSH keys,
 the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
 

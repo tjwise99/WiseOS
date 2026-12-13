@@ -312,46 +312,6 @@ in
     gnome-themes-extra  # the GTK theme `look` names
   ];
 
-  # First-boot provisioning: clone the dotfiles repo, once. Home Manager's links
-  # point into the checkout, so they dangle until this finishes.
-  #
-  # Not a home.activation step — that runs inside home-manager-wise.service,
-  # which has TimeoutStartSec=5m, and the clone retries on a network that may
-  # not be up yet.
-  systemd.services.dotfiles-provision = {
-    description = "Clone the dotfiles repo, once";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "nix-daemon.socket" ];
-
-    path = with pkgs; [ git openssh ];
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      User = "wise";
-      TimeoutStartSec = "infinity";
-    };
-
-    script = ''
-      set -uo pipefail
-      cd "$HOME"
-
-      # Deliberately not ordered on network-online.target: iwd owns wlan0
-      # outside networkd and the wired link is RequiredForOnline=no, so nothing
-      # is left for systemd-networkd-wait-online to wait for and it times out
-      # instead of returning, which is why it is disabled above. Retrying is
-      # what actually works here.
-      if [ ! -d dotfiles/.git ]; then
-        for attempt in 1 2 3 4 5 6; do
-          git clone https://github.com/tjwise99/dotfiles.git dotfiles && break
-          echo "clone failed (attempt $attempt) — retrying in 15s"
-          sleep 15
-        done
-      fi
-      [ -d dotfiles/.git ] || { echo "no network — clone https://github.com/tjwise99/dotfiles.git into ~ by hand"; exit 1; }
-    '';
-  };
-
   # VM-only. Applied when building system.build.vm, ignored on real hardware,
   # so it can live here permanently rather than being a branch to remember.
   virtualisation.vmVariant = {
