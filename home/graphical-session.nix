@@ -62,13 +62,12 @@ in
   # Session programs are plain user services, so systemd is the one supervisor.
   # Each program's behaviour stays in its own linked config file.
   systemd.user.services = {
-    # Renders the themed configs and images the bar and the other programs
-    # read, so it runs before the bar starts. Re-theme with
-    # `systemctl --user restart theme`. GREETER_WALLPAPER is set on this unit
+    # Renders the themed configs the bar and the other programs read, so it
+    # runs before the bar starts. Re-theme with `systemctl --user restart theme`. GREETER_WALLPAPER is set on this unit
     # in hosts/common.nix.
     theme = lib.recursiveUpdate onSway {
       Unit = {
-        Description = "Render the theme's configs and images";
+        Description = "Render the theme's configs and copy the greeter wallpaper";
         Before = [ "waybar.service" ];
       };
       Service = {

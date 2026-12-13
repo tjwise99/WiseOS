@@ -241,7 +241,7 @@ in
   # activation tries again.
   home.activation.cloneDotfiles = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     if [ ! -d "${checkout}/.git" ]; then
-      if run ${lib.getExe pkgs.git} -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 \
+      if run ${lib.getExe' pkgs.coreutils "timeout"} 60 ${lib.getExe pkgs.git} \
           clone https://github.com/tjwise99/dotfiles.git "${checkout}"; then
         run ${lib.getExe pkgs.git} -C "${checkout}" \
           remote set-url --push origin git@github.com:tjwise99/dotfiles.git
