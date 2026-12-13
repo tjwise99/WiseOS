@@ -177,13 +177,14 @@ not a version to bump for freshness; changing it opts into changed stateful defa
 
 Home Manager's activation clones [`dotfiles`](https://github.com/tjwise99/dotfiles) when
 `~/dotfiles/.git` is missing, on every machine, WSL included; installing the Home Manager config is
-the whole bootstrap. On NixOS activation runs at boot, before login, so a fresh machine's first login
-already has its configs. It clones over **HTTPS**, because a fresh machine has no SSH keys (`local/`
-is deliberately unsynced), and sets an SSH push URL on that clone so `tools/sync.sh` can push once a
-key exists. Every later activation finds the checkout and does nothing.
+the whole bootstrap. On NixOS activation runs at boot, before login, and clones when the network is
+up. It clones over **HTTPS**, because a fresh machine has no SSH keys (`local/` is deliberately
+unsynced), and sets an SSH push URL on that clone so `tools/sync.sh` can push once a key exists.
+Every later activation finds the checkout and does nothing.
 
-A failed clone, such as an offline first boot, warns and activation carries on: the links are made,
-dangling, and the next activation clones again.
+A clone that misses the network, such as an offline first boot or wifi still associating, warns and
+activation carries on: the links are made, dangling, and the next boot or switch clones again. Until
+then the first session comes up on Sway's packaged config.
 
 ## What NixOS does not give you
 
