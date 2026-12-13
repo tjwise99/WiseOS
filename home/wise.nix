@@ -62,7 +62,8 @@ let
   # Each link points at the live checkout, so editing a file in ~/dotfiles
   # takes effect at once. Whole directories are linked, never their files: apps
   # write new files into them (skills' trash, theme output, the plugin lock).
-  link = p: config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/${p}";
+  checkout = "${config.home.homeDirectory}/dotfiles";
+  link = p: config.lib.file.mkOutOfStoreSymlink "${checkout}/${p}";
 in
 
 {
@@ -238,11 +239,11 @@ in
   # tools/sync.sh can push once a key exists. A failed clone, such as an
   # offline first boot, warns and leaves activation to finish; the next
   # activation tries again.
-  home.activation.cloneDotfiles = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    if [ ! -d "${config.home.homeDirectory}/dotfiles/.git" ]; then
+  home.activation.cloneDotfiles = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    if [ ! -d "${checkout}/.git" ]; then
       if run ${lib.getExe pkgs.git} clone https://github.com/tjwise99/dotfiles.git \
-          "${config.home.homeDirectory}/dotfiles"; then
-        run ${lib.getExe pkgs.git} -C "${config.home.homeDirectory}/dotfiles" \
+          "${checkout}"; then
+        run ${lib.getExe pkgs.git} -C "${checkout}" \
           remote set-url --push origin git@github.com:tjwise99/dotfiles.git
       else
         warnEcho "dotfiles clone failed; the links dangle until the next activation clones it"

@@ -111,7 +111,6 @@ in
       in
       "${lib.getExe config.programs.sway.package} --config ${sway}";
   };
-  environment.sessionVariables.GREETER_WALLPAPER = greeterWallpaper;
   systemd.tmpfiles.rules = [
     "d ${dirOf greeterWallpaper} 0755 wise users -"
     "d /var/cache/nwg-hello 0755 greeter greeter -"
@@ -159,7 +158,7 @@ in
 
   programs.sway.enable = true;
   # The module's defaults add foot, wmenu and swaylock, which only clutter the
-  # launcher; what Sway's config runs is in systemPackages below.
+  # launcher; what Sway's config runs is in home/graphical-session.nix.
   programs.sway.extraPackages = [ ];
   # hyprlock authenticates through PAM and falls back to su without this service.
   # Its package is Home Manager's; the NixOS module would also turn hypridle on.
@@ -172,10 +171,8 @@ in
     "sway-session.target"
   ];
 
-  # theme.service copies the wallpaper to the greeter's path. The unit takes it
-  # from the same value as the session variable above, which a hand-run
-  # render.py reads, rather than relying on the variable reaching the user
-  # manager.
+  # theme.service copies the wallpaper to the greeter's path. The path is
+  # declared once above and handed to the unit here.
   home-manager.users.wise.systemd.user.services.theme.Service.Environment = [
     "GREETER_WALLPAPER=${greeterWallpaper}"
   ];

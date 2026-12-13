@@ -32,8 +32,8 @@ in
     discord
     opencloud-desktop
 
-    # Desktop — what the units below, sway/config's keybinds and the theme
-    # templates run
+    # Desktop — run by sway/config's keybinds, the bar's clicks and the theme
+    # templates; waybar, swayidle and batsignal also by the units below
     alacritty
     waybar
     swayidle
@@ -64,7 +64,8 @@ in
   systemd.user.services = {
     # Renders the themed configs and images the bar and the other programs
     # read, so it runs before the bar starts. Re-theme with
-    # `systemctl --user restart theme`.
+    # `systemctl --user restart theme`. GREETER_WALLPAPER is set on this unit
+    # in hosts/common.nix.
     theme = lib.recursiveUpdate onSway {
       Unit = {
         Description = "Render the theme's configs and images";
@@ -73,7 +74,7 @@ in
       Service = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "%h/.config/theme/render.py";
+        ExecStart = "${lib.getExe pkgs.python3} %h/.config/theme/render.py";
       };
     };
 
