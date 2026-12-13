@@ -10,7 +10,7 @@ let
     cursor = "Adwaita";
     cursorSize = 24;
   };
-  greeterWallpaper = "/var/lib/greeter-wallpaper/wallpaper.png";
+  greeterWallpaper = "/var/lib/greeter-wallpaper/wallpaper.jpg";
 in
 
 {
