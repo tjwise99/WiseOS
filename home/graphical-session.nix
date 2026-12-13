@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, pkgs, ... }:
 
 # Links for a machine with a screen: every NixOS host imports this, the WSL box does
 # not. The configs are whole directories so a new script dropped into one is
@@ -10,6 +10,32 @@ let
 in
 
 {
+  home.packages = with pkgs; [
+    vscode.fhs
+    brave
+    discord
+    opencloud-desktop
+
+    # Desktop — derived from the exec targets in dotfiles/sway/config
+    alacritty
+    waybar
+    swayidle
+    hyprlock
+    grim
+    rofi
+    dunst
+    slurp
+    wl-clipboard
+    wiremix
+    brightnessctl
+    playerctl
+    batsignal
+    impala
+    bluetui
+    libnotify
+    pulseaudio
+  ];
+
   xdg.configFile = {
     "theme".source = link "theme";
     "waybar".source = link "waybar";
