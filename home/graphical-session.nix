@@ -3,8 +3,10 @@
 # The desktop: packages, links and session services for a machine with a screen.
 # Every NixOS host imports this, the WSL box does not. The links are whole
 # directories so a new script dropped into one is picked up without touching
-# this file; the cost is that generated output lands in the dotfiles checkout
-# too, which its .gitignore and theme/README.md cover.
+# this file, except a directory that also holds user data, which is linked per
+# file so the data stays out of the dotfiles repo. The cost of a whole-directory
+# link is that generated output lands in the dotfiles checkout too, which its
+# .gitignore and theme/README.md cover.
 
 let
   inherit (config.lib.dotfiles) link;
