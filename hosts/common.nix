@@ -171,6 +171,13 @@ in
     "sway-session.target"
   ];
 
+  # theme.service copies the lock image to the greeter's wallpaper path; the
+  # path is declared once here rather than relying on the session variable
+  # reaching the user manager.
+  home-manager.users.wise.systemd.user.services.theme.Service.Environment = [
+    "GREETER_WALLPAPER=${greeterWallpaper}"
+  ];
+
   # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
   # load; without the daemon it logs the refusal and runs at normal priority.
   security.rtkit.enable = true;

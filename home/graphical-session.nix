@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 # Links for a machine with a screen: every NixOS host imports this, the WSL box does
 # not. The configs are whole directories so a new script dropped into one is
@@ -7,6 +7,21 @@
 
 let
   inherit (config.lib.dotfiles) link;
+
+  # Display-bound programs wait for sway-session.target: NixOS brings
+  # graphical-session.target up before Sway has exported its display, and
+  # sway-session.target starts once it has. Programs that need only D-Bus
+  # (batsignal, network-notify) bind to graphical-session.target. Both end at
+  # logout, so PartOf stops each unit with its target.
+  inSession = target: {
+    Unit = {
+      PartOf = [ target ];
+      After = [ target ];
+    };
+    Install.WantedBy = [ target ];
+  };
+  onSway = inSession "sway-session.target";
+  onGraphical = inSession "graphical-session.target";
 in
 
 {
@@ -38,12 +53,94 @@ in
 
   xdg.configFile = {
     "theme".source = link "theme";
-    "waybar".source = link "waybar";
     "sway".source = link "sway";
     "hypr".source = link "hypr";
+  };
 
-    # zsh/zshrc sources this when the file is there, so the WSL box gets the
-    # same zshrc and never finds it.
-    "zsh/x.zsh".source = link "zsh/zshrc.x";
+  # Session programs are plain user services, so systemd is the one supervisor.
+  # Each program's behaviour stays in its own linked config file.
+  systemd.user.services = {
+    # Renders the themed configs and images the bar and the other programs
+    # read, so it runs before the bar starts. Re-theme with
+    # `systemctl --user restart theme`.
+    theme = lib.recursiveUpdate onSway {
+      Unit = {
+        Description = "Render the theme's configs and images";
+        Before = [ "waybar.service" ];
+      };
+      Service = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "%h/.config/theme/render.py";
+      };
+    };
+
+    # KillMode=process leaves what the bar launched (bluetui, impala) running
+    # across a restart. A reload is SIGUSR2, which re-reads the rendered files.
+    waybar = lib.recursiveUpdate onSway {
+      Unit.Description = "Waybar";
+      Service = {
+        ExecStart = lib.getExe pkgs.waybar;
+        ExecReload = "${lib.getExe' pkgs.coreutils "kill"} -SIGUSR2 $MAINPID";
+        KillMode = "process";
+        Restart = "on-failure";
+      };
+    };
+
+    # KillMode=process leaves a running hyprlock up across a restart.
+    swayidle = lib.recursiveUpdate onSway {
+      Unit.Description = "Idle lock and screen blanking";
+      Service = {
+        ExecStart = "${lib.getExe pkgs.swayidle} -w -C %h/.config/sway/swayidle.conf";
+        KillMode = "process";
+        Restart = "on-failure";
+      };
+    };
+
+    # Sway handles the lid while it runs, so the lock is up before the suspend
+    # starts (sway/lid-close.sh). The inhibitor is held by a swaymsg that exits
+    # when Sway shuts down, which hands the lid back to logind.
+    lid-inhibit = lib.recursiveUpdate onSway {
+      Unit.Description = "Hold the lid switch for sway/lid-close.sh";
+      Service = {
+        ExecStart = lib.concatStringsSep " " [
+          (lib.getExe' pkgs.systemd "systemd-inhibit")
+          "--what=handle-lid-switch"
+          "--who=sway"
+          "--why='lid-close.sh locks before suspending'"
+          (lib.getExe' pkgs.sway "swaymsg")
+          "-t subscribe '[\"shutdown\"]'"
+        ];
+        Restart = "on-failure";
+      };
+    };
+
+    # After the bar, so its tray icon has a host.
+    opencloud = lib.recursiveUpdate onSway {
+      Unit = {
+        Description = "OpenCloud sync client";
+        After = [ "sway-session.target" "waybar.service" ];
+      };
+      Service = {
+        ExecStart = lib.getExe' pkgs.opencloud-desktop "opencloud";
+        Restart = "on-failure";
+      };
+    };
+
+    batsignal = lib.recursiveUpdate onGraphical {
+      Unit.Description = "Low-battery notifications";
+      Service = {
+        ExecStart = "${lib.getExe pkgs.batsignal} -w 20 -c 10 -p -m 10 -a battery";
+        Restart = "on-failure";
+      };
+    };
+
+    network-notify = lib.recursiveUpdate onGraphical {
+      Unit.Description = "Network link notifications";
+      Service = {
+        ExecStart = "%h/.config/sway/network-notify.sh";
+        Restart = "on-failure";
+      };
+    };
   };
 }
