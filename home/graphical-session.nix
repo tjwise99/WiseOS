@@ -44,6 +44,7 @@ in
     slurp
     wl-clipboard
     wiremix
+    calcure
     brightnessctl
     playerctl
     batsignal
