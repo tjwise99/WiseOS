@@ -61,7 +61,6 @@ in
     "hypr".source = link "hypr";
     # One file, not the directory: calcure keeps events.csv and tasks.csv beside it, and those stay out of the public dotfiles repo.
     "calcure/config.ini".source = link "calcure/config.ini";
-    "swaync/style.css".source = link "swaync/style.css";
   };
 
   # Session programs are plain user services, so systemd is the one supervisor.
