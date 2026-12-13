@@ -184,7 +184,9 @@ Every later activation finds the checkout and does nothing.
 
 A clone that misses the network, such as an offline first boot or wifi still associating, warns and
 activation carries on: the links are made, dangling, and the next boot or switch clones again. Until
-then the first session comes up on Sway's packaged config.
+then the first session comes up on Sway's packaged config. Its terminal and launcher keys name foot
+and wmenu, which this config does not install, so that session has no terminal: `$mod+Shift+e` logs
+out, or use a TTY, then reboot or switch.
 
 ## What NixOS does not give you
 
