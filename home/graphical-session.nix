@@ -1,9 +1,10 @@
 { config, lib, pkgs, ... }:
 
-# Links for a machine with a screen: every NixOS host imports this, the WSL box does
-# not. The configs are whole directories so a new script dropped into one is
-# picked up without touching this file; the cost is that generated output lands
-# in the dotfiles checkout too, which its .gitignore and theme/README.md cover.
+# The desktop: packages, links and session services for a machine with a screen.
+# Every NixOS host imports this, the WSL box does not. The links are whole
+# directories so a new script dropped into one is picked up without touching
+# this file; the cost is that generated output lands in the dotfiles checkout
+# too, which its .gitignore and theme/README.md cover.
 
 let
   inherit (config.lib.dotfiles) link;
@@ -31,7 +32,8 @@ in
     discord
     opencloud-desktop
 
-    # Desktop — derived from the exec targets in dotfiles/sway/config
+    # Desktop — what the units below, sway/config's keybinds and the theme
+    # templates run
     alacritty
     waybar
     swayidle

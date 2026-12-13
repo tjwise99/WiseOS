@@ -59,12 +59,10 @@ NixOS hosts set the same extension in `flake.nix`. A symlink in the way is never
 be removed by hand.
 
 Two units come from Home Manager on every host: `dotfiles-sync.timer`, which runs `tools/sync.sh`
-every 20 minutes, and the user tmpfiles rule that ages out `/tmp/claude-<uid>`. On a machine with a screen
-`home/graphical-session.nix` adds the session programs as plain user services: `theme`, `waybar`,
-`swayidle`, `lid-inhibit` and `opencloud` start on `sway-session.target`, once Sway has exported its
-display, and `batsignal` and `network-notify`, which need only D-Bus, on `graphical-session.target`.
-Sway supervises nothing, and `systemctl --user restart theme` re-renders the theme. On the WSL box
-`claude-lead.service` starts the always-on Claude lead (tmux session `wsl-lead-dispatcher`); lingering, which lets it start at
+every 20 minutes, and the user tmpfiles rule that ages out `/tmp/claude-<uid>`. On a machine with a
+screen `home/graphical-session.nix` adds the session services; `systemctl --user restart theme`
+re-renders the theme. On the WSL box `claude-lead.service` starts the always-on Claude lead (tmux
+session `wsl-lead-dispatcher`); lingering, which lets it start at
 boot with no login, is a one-time step of the bootstrap because it needs root.
 
 `nixos-rebuild build-vm` needs no NixOS and no root. The QEMU module overrides `fileSystems` with

@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 
-# Everything every machine gets: the Ubuntu WSL box and the NixOS laptops. The
-# laptops add graphical-session.nix and the WSL box adds wsl.nix, chosen by the
+# Everything every machine gets: the Ubuntu WSL box and the NixOS hosts. The
+# NixOS hosts add graphical-session.nix and the WSL box adds wsl.nix, chosen by the
 # imports in flake.nix. Nothing here may need X, a radio or particular hardware
 # — that belongs in hosts/.
 #
@@ -221,7 +221,7 @@ in
   };
 
   # Ages out stale Claude Code scratch so the RAM-backed /tmp does not fill.
-  # %U is the numeric uid, which differs between the laptops and the WSL user.
+  # %U is the numeric uid, which differs between the NixOS hosts and the WSL user.
   systemd.user.tmpfiles.rules = [ "e /tmp/claude-%U - - - am:3d" ];
 
   # The one polkit agent, so every host authenticates root the same way

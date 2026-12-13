@@ -88,7 +88,7 @@ in
   # form, remembering the last user and session, in the desktop's GTK look. It
   # needs a layer-shell compositor, so it runs in a bare Sway. Its background is
   # the lock screen's image, which dotfiles' theme/render.py copies to
-  # $GREETER_WALLPAPER at every login: the greeter cannot read ~, and a
+  # $GREETER_WALLPAPER once per Sway session: the greeter cannot read ~, and a
   # wallpaper change reaches it without a rebuild.
   services.greetd = {
     enable = true;
@@ -118,8 +118,9 @@ in
   ];
 
   # The same look for the session's GTK apps, in both places GTK reads it.
-  # /etc/xdg's settings.ini reaches every GTK app, wrapped or not. dconf is what the settings portal reads, and so how GTK4 and libadwaita apps
-  # learn to be dark; GTK3 prefers it to settings.ini where it can find the
+  # /etc/xdg's settings.ini reaches every GTK app, wrapped or not. dconf is
+  # what the settings portal reads, and so how GTK4 and libadwaita apps learn
+  # to be dark; GTK3 prefers it to settings.ini where it can find the
   # schemas.
   environment.etc."xdg/gtk-3.0/settings.ini".text = ''
     [Settings]
@@ -171,9 +172,10 @@ in
     "sway-session.target"
   ];
 
-  # theme.service copies the lock image to the greeter's wallpaper path; the
-  # path is declared once here rather than relying on the session variable
-  # reaching the user manager.
+  # theme.service copies the wallpaper to the greeter's path. The unit takes it
+  # from the same value as the session variable above, which a hand-run
+  # render.py reads, rather than relying on the variable reaching the user
+  # manager.
   home-manager.users.wise.systemd.user.services.theme.Service.Environment = [
     "GREETER_WALLPAPER=${greeterWallpaper}"
   ];
