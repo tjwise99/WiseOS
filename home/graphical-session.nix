@@ -14,7 +14,7 @@ let
   # Display-bound programs wait for sway-session.target: NixOS brings
   # graphical-session.target up before Sway has exported its display, and
   # sway-session.target starts once it has. Programs that need only D-Bus
-  # (batsignal, network-notify) bind to graphical-session.target. Both end at
+  # (poweralertd, network-notify) bind to graphical-session.target. Both end at
   # logout, so PartOf stops each unit with its target.
   inSession = target: {
     Unit = {
@@ -35,21 +35,20 @@ in
     opencloud-desktop
 
     # Desktop — run by sway/config's keybinds, the bar's clicks and the theme
-    # templates; waybar, swayidle and batsignal also by the units below
+    # templates; waybar, swayidle and swaync also by the units below
     alacritty
     waybar
     swayidle
     hyprlock
     grim
     rofi
-    dunst
+    swaynotificationcenter
     slurp
     wl-clipboard
     wiremix
     calcure
     brightnessctl
     playerctl
-    batsignal
     impala
     bluetui
     libnotify
@@ -62,6 +61,7 @@ in
     "hypr".source = link "hypr";
     # One file, not the directory: calcure keeps events.csv and tasks.csv beside it, and those stay out of the public dotfiles repo.
     "calcure/config.ini".source = link "calcure/config.ini";
+    "swaync/style.css".source = link "swaync/style.css";
   };
 
   # Session programs are plain user services, so systemd is the one supervisor.
@@ -134,10 +134,29 @@ in
       };
     };
 
-    batsignal = lib.recursiveUpdate onGraphical {
-      Unit.Description = "Low-battery notifications";
+    # The notification daemon and its panel. Named swaync so the package's
+    # D-Bus activation file (SystemdService=swaync.service) starts this unit.
+    swaync = lib.recursiveUpdate onSway {
+      Unit.Description = "Notification daemon and panel";
       Service = {
-        ExecStart = "${lib.getExe pkgs.batsignal} -w 20 -c 10 -p -m 10 -a battery";
+        Type = "dbus";
+        BusName = "org.freedesktop.Notifications";
+        ExecStart = lib.getExe' pkgs.swaynotificationcenter "swaync";
+        ExecReload = "${lib.getExe' pkgs.swaynotificationcenter "swaync-client"} --reload-config --reload-css";
+        Restart = "on-failure";
+      };
+    };
+
+    # Power alerts from UPower: the battery's charging state and the low and
+    # critical levels hosts/common.nix sets. It addresses the notifier by its
+    # bus name on every message, so a notifier restart cannot strand it. -s
+    # skips the round of current-state notifications at login. The AC adapter
+    # is ignored because every plug or unplug also changes the battery's state,
+    # which carries the level.
+    poweralertd = lib.recursiveUpdate onGraphical {
+      Unit.Description = "Power alert notifications";
+      Service = {
+        ExecStart = "${lib.getExe pkgs.poweralertd} -s -i \"line power\"";
         Restart = "on-failure";
       };
     };
