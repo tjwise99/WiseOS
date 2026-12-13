@@ -31,11 +31,11 @@ let
     meta.mainProgram = "ccstatusline";
   });
 
-  # mise is the upstream static binary at the version projects' CI pins
-  # (WiseKiosk: jdx/mise-action `version:`). nixpkgs' mise lags it, and a mise
-  # older than a project's mise.lock format cannot read that project, so
-  # `mise prune` takes it for requiring nothing and removes its pins. Bump this
-  # with the projects' pin.
+  # mise is the upstream static binary, kept at least as new as the newest
+  # mise.lock format among projects (WiseKiosk's CI pin is the reference).
+  # nixpkgs' mise lags upstream, and a mise older than a project's lock format
+  # cannot read that project: `mise install` fails with "unsupported lockfile
+  # version" (bump this then), and `mise prune` silently removes its pins.
   mise = pkgs.stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "mise";
     version = "2026.12.5";
