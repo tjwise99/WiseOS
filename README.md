@@ -1,7 +1,7 @@
 # WiseOS
 
-NixOS and Home Manager configuration for two ThinkPads — `wise-laptop` (E15, Intel) and `wise-p14s`
-(P14s Gen 3, AMD) — and the Home Manager userland of a WSL box. Putting a host onto a wiped disk is
+NixOS and Home Manager configuration for a ThinkPad — `wise-p14s` (P14s Gen 3, AMD) — and the Home
+Manager userland of a WSL box. Putting a host onto a wiped disk is
 the runbook in [`docs/install.md`](docs/install.md).
 
 `nixos-rebuild build-vm` boots a host's full system config in QEMU from the same flake, so a change
@@ -27,35 +27,35 @@ files the links point at. Nothing in `dotfiles` deploys, installs or checks anyt
 | ---------------------- | ------------------------------------------------------------------ |
 | `flake.nix`            | Inputs and the outputs, sharing one nixpkgs pin                    |
 | `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer |
-| `home/graphical-session.nix` | Links for a machine with a screen — both laptops             |
+| `home/graphical-session.nix` | Links for a machine with a screen                                   |
 | `home/wsl.nix`         | The WSL box's always-on Claude lead session                        |
 | `home/gh-dash.patch`   | The `is:blocked` filter and switcher change applied to nixpkgs' gh-dash |
-| `hosts/common.nix`     | The system both laptops share                                      |
-| `hosts/secrets.yaml`   | The encrypted secrets both laptops decrypt                         |
-| `hosts/<host>/`        | One laptop: its hostname, quirks, hardware file, and (P14s) its disko `disk.nix` |
+| `hosts/common.nix`     | The system every NixOS host shares                                 |
+| `hosts/secrets.yaml`   | The encrypted secrets every NixOS host decrypts                         |
+| `hosts/<host>/`        | One host: its hostname, quirks, hardware file and disko `disk.nix` |
 | `justfile`, `scripts/` | The checks, `just verify` — the one recipe CI runs — and `just install-host` |
 | `tests/`               | Fixtures for the checks, and the install's end-to-end VM test      |
 
 ## The outputs
 
-The two laptops and the WSL home config, all evaluating against the same `nixpkgs`, so what is
-proved in one is true in the others. `wise-p14s` adds nixos-hardware's
+The laptop and the WSL home config, both evaluating against the same `nixpkgs`, so what is
+proved in one is true in the other. `wise-p14s` adds nixos-hardware's
 `lenovo-thinkpad-p14s-amd-gen3` profile in `flake.nix`. What a machine gets is its list of Home
 Manager imports in `flake.nix`: `home/wise.nix` on every machine, plus `home/graphical-session.nix`
-on the laptops or `home/wsl.nix` on the WSL box. There are no switches inside the files.
+on the laptop or `home/wsl.nix` on the WSL box. There are no switches inside the files.
 
 ## What you run
 
 This checkout lives at `~/code/WiseOS` on every host.
 
 ```sh
-sudo nixos-rebuild switch --flake ~/code/WiseOS                        # a laptop: system, packages, runtimes and links
+sudo nixos-rebuild switch --flake ~/code/WiseOS                        # the laptop: system, packages, runtimes and links
 home-manager switch -b hm-backup --flake ~/code/WiseOS#wsl             # the WSL box: packages, runtimes and links
 nixos-rebuild build-vm --flake ~/code/WiseOS#wise-p14s                 # build a bootable QEMU VM, then ./result/bin/run-*-vm
 ```
 
 `-b hm-backup` moves a real file that is in the way of a link aside to `<name>.hm-backup`; the
-laptops set the same extension in `flake.nix`. A symlink in the way is never backed up, so it has to
+NixOS hosts set the same extension in `flake.nix`. A symlink in the way is never backed up, so it has to
 be removed by hand.
 
 Two units come from Home Manager on every host: `dotfiles-sync.timer`, which runs `tools/sync.sh`
@@ -106,11 +106,11 @@ caught — is now in place with sops-nix; see [Secrets](#secrets).
 
 `sops-nix` encrypts secrets at rest in the repo and decrypts them at activation into `/run` — never
 into the world-readable `/nix/store`, and never as plaintext in a committed file. Today there is one:
-`wise_password_hash`, the `wise` account's login hash, in `hosts/secrets.yaml`, shared by both laptops.
+`wise_password_hash`, the `wise` account's login hash, in `hosts/secrets.yaml`, shared by every NixOS host.
 
 One age key does three jobs, and its private half is in the repo for none of them. It lives at
 `~/.config/sops/age/keys.txt` on this dev host, where the `sops` CLI uses it to edit the repo; the
-QEMU VM does not get it (see below); and on each laptop it is placed at `/var/lib/sops-nix/key.txt` at
+QEMU VM does not get it (see below); and on each NixOS host it is placed at `/var/lib/sops-nix/key.txt` at
 install time, which is where the running system reads it. `.sops.yaml` records only the _public_ key.
 
 ```sh

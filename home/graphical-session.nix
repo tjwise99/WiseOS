@@ -1,6 +1,6 @@
 { config, ... }:
 
-# Links for a machine with a screen: both laptops import this, the WSL box does
+# Links for a machine with a screen: every NixOS host imports this, the WSL box does
 # not. The configs are whole directories so a new script dropped into one is
 # picked up without touching this file; the cost is that generated output lands
 # in the dotfiles checkout too, which its .gitignore and theme/README.md cover.

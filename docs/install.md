@@ -1,14 +1,14 @@
 # Installing a host on metal
 
-One command on the old laptop installs a host onto a machine booted from the stock NixOS installer:
+One command on an existing machine installs a host onto a machine booted from the stock NixOS installer:
 `just install-host`. It partitions the disk from the host's disko layout, builds the system on the
-old laptop and streams it over with the sops age key and your saved wifi networks, writes the
+existing machine and streams it over with the sops age key and your saved wifi networks, writes the
 host's hardware file back into this checkout, proves the passwords landed, and copies your home
 across. Written for `wise-p14s` (ThinkPad P14s Gen 3, AMD); another host needs a `disk.nix` beside
 its `default.nix` and disko in its module list in `flake.nix`.
 
 The end state: the laptop boots NixOS, the `wise` account logs in with a password that was never
-committed in plaintext or copied into `/nix/store`, the old laptop's home directory is the new
+committed in plaintext or copied into `/nix/store`, the existing machine's home directory is the new
 one's, and the host's real hardware file is waiting in this checkout to be committed.
 
 ## Before you start
@@ -24,7 +24,7 @@ names is left behind — caches, toolchains, and each project's `.venv` and `nod
 rebuilt at first boot.
 
 **Your wifi comes across too.** iwd's saved networks in `/var/lib/iwd` travel with the install
-(read with `sudo` on the old laptop), never through this repo.
+(read with `sudo` on the existing machine), never through this repo.
 
 **What does not come across.** Docker's images and volumes live under `/var/lib/docker` on the old
 root, not in `/home`; rebuild what you need.
@@ -58,7 +58,7 @@ install and as the system mounts it afterwards. The whole disk is wiped; Windows
 ## Install
 
 **On the new laptop**, boot the installer USB, join the network — `nmtui` for wifi (the installer
-runs NetworkManager), or plug in ethernet — and let the old laptop in as root with the public keys
+runs NetworkManager), or plug in ethernet — and let the existing machine in as root with the public keys
 GitHub already holds for you:
 
 ```sh
@@ -67,10 +67,10 @@ curl -fsSL https://github.com/tjwise99.keys | sudo tee /root/.ssh/authorized_key
 ip -brief address          # the address for the next step
 ```
 
-Both laptops need to be on the same network; a guest network that isolates its clients will not
+Both machines need to be on the same network; a guest network that isolates its clients will not
 do. Ethernet on both makes the home copy — about 30 GB — far quicker.
 
-**On the old laptop**, close Brave and Claude Code so their databases are not copied mid-write,
+**On the existing machine**, close Brave and Claude Code so their databases are not copied mid-write,
 then from this checkout:
 
 ```sh
@@ -140,7 +140,7 @@ fwupdmgr get-updates      # lists what LVFS has for this machine, if anything
 fwupdmgr update
 ```
 
-**Commit the hardware file.** `just install-host` wrote it into the old laptop's checkout; review
+**Commit the hardware file.** `just install-host` wrote it into the existing machine's checkout; review
 its diff against the stand-in, run `just verify`, and land it through a PR. From then on, `rebuild-nix`
 (or `sudo nixos-rebuild switch --flake ~/code/WiseOS`) rebuilds whichever laptop it runs on, picked
 by hostname.

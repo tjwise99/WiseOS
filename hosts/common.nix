@@ -1,4 +1,4 @@
-# The system both laptops share. Each host's own default.nix imports this and
+# The system every NixOS host shares. Each host's own default.nix imports this and
 # adds its hardware file, its hostname and whatever only that machine needs.
 
 { config, pkgs, lib, ... }:
