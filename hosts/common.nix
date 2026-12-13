@@ -1,4 +1,4 @@
-# The system both laptops share. Each host's own default.nix imports this and
+# The system every NixOS host shares. Each host's own default.nix imports this and
 # adds its hardware file, its hostname and whatever only that machine needs.
 
 { config, pkgs, lib, ... }:
@@ -10,32 +10,7 @@ let
     cursor = "Adwaita";
     cursorSize = 24;
   };
-  greeterWallpaper = "/var/lib/greeter-wallpaper/wallpaper.png";
-
-  # theme.sh's gtk source reads the active GTK theme through gi, which needs the
-  # bindings and the introspection typelibs for everything it imports. Wrapped
-  # rather than exported into the session: the typelibs live in each library's
-  # `out` output, and environment.systemPackages installs the default one —
-  # which for pango and glib is `bin` and carries none. A GI_TYPELIB_PATH
-  # pointing at the system profile therefore finds Gtk and not Pango, and
-  # from_gtk fails on an override assertion rather than on anything legible.
-  gtkPython = pkgs.symlinkJoin {
-    name = "python3-gtk";
-    paths = [ (pkgs.python3.withPackages (ps: [ ps.pygobject3 ])) ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/python3 --prefix GI_TYPELIB_PATH : \
-        "${lib.makeSearchPathOutput "out" "lib/girepository-1.0" [
-          pkgs.gtk3
-          pkgs.glib
-          pkgs.pango
-          pkgs.at-spi2-core
-          pkgs.gdk-pixbuf
-          pkgs.harfbuzz
-          pkgs.gobject-introspection
-        ]}"
-    '';
-  };
+  greeterWallpaper = "/var/lib/greeter-wallpaper/wallpaper.jpg";
 in
 
 {
@@ -87,8 +62,8 @@ in
   # wired port, which is RequiredForOnline=no — so networkd never reaches an
   # "online" state and systemd-networkd-wait-online times out at 120s on every
   # boot, leaving the system degraded and every `nixos-rebuild switch` non-zero.
-  # Nothing orders on network-online.target here (dotfiles-provision retries
-  # instead), so there is nothing for it to gate.
+  # Nothing orders on network-online.target here, so there is nothing for it to
+  # gate.
   systemd.network.wait-online.enable = false;
 
   systemd.network.networks."20-wired" = {
@@ -112,8 +87,8 @@ in
   # The greeter, greetd running nwg-hello: user, session and password on one
   # form, remembering the last user and session, in the desktop's GTK look. It
   # needs a layer-shell compositor, so it runs in a bare Sway. Its background is
-  # the lock screen's image, which dotfiles' theme/session.sh copies to
-  # $GREETER_WALLPAPER at every login: the greeter cannot read ~, and a
+  # the lock screen's image, which dotfiles' theme/render.py copies to
+  # $GREETER_WALLPAPER once per Sway session: the greeter cannot read ~, and a
   # wallpaper change reaches it without a rebuild.
   services.greetd = {
     enable = true;
@@ -136,17 +111,15 @@ in
       in
       "${lib.getExe config.programs.sway.package} --config ${sway}";
   };
-  environment.sessionVariables.GREETER_WALLPAPER = greeterWallpaper;
   systemd.tmpfiles.rules = [
     "d ${dirOf greeterWallpaper} 0755 wise users -"
     "d /var/cache/nwg-hello 0755 greeter greeter -"
   ];
 
   # The same look for the session's GTK apps, in both places GTK reads it.
-  # /etc/xdg's settings.ini reaches every GTK app, wrapped or not — including
-  # theme.sh's gtk source, which renders the bar, terminal and borders from it.
-  # dconf is what the settings portal reads, and so how GTK4 and libadwaita apps
-  # learn to be dark; GTK3 prefers it to settings.ini where it can find the
+  # /etc/xdg's settings.ini reaches every GTK app, wrapped or not. dconf is
+  # what the settings portal reads, and so how GTK4 and libadwaita apps learn
+  # to be dark; GTK3 prefers it to settings.ini where it can find the
   # schemas.
   environment.etc."xdg/gtk-3.0/settings.ini".text = ''
     [Settings]
@@ -185,17 +158,23 @@ in
 
   programs.sway.enable = true;
   # The module's defaults add foot, wmenu and swaylock, which only clutter the
-  # launcher; what Sway's config runs is in systemPackages below.
+  # launcher; what Sway's config runs is in home/graphical-session.nix.
   programs.sway.extraPackages = [ ];
-  programs.hyprlock.enable = true;
-  # The hyprlock module also enables hypridle; swayidle is the idle daemon here.
-  services.hypridle.enable = lib.mkForce false;
+  # hyprlock authenticates through PAM and falls back to su without this service.
+  # Its package is Home Manager's; the NixOS module would also turn hypridle on.
+  security.pam.services.hyprlock = { };
 
   # NixOS's session wrapper brings graphical-session.target up before Sway has
   # exported its display, so the polkit agent's first start fails; Sway's
   # sway-session.target starts it again once the display is in the environment.
   home-manager.users.wise.systemd.user.services.polkit-gnome.Install.WantedBy = [
     "sway-session.target"
+  ];
+
+  # theme.service copies the wallpaper to the greeter's path. The path is
+  # declared once above and handed to the unit here.
+  home-manager.users.wise.systemd.user.services.theme.Service.Environment = [
+    "GREETER_WALLPAPER=${greeterWallpaper}"
   ];
 
   # PipeWire asks RTKit for realtime scheduling so audio does not crackle under
@@ -330,77 +309,14 @@ in
   environment.systemPackages = with pkgs; [
     git
     vim
-    vscode.fhs
-
-    gtkPython
     # C toolchain for cgo and projects' own builds
     gnumake
     gcc
 
-    # Desktop — derived from the exec targets in dotfiles/sway/config
-    alacritty
-    waybar
-    swayidle
-    grim
-    rofi
-    dunst
-    slurp
-    wl-clipboard
-    pavucontrol
-    brightnessctl
-    playerctl
-    pywal
-    batsignal
-    impala
-    bluetui
-    brave
-    discord
-    opencloud-desktop
-    libnotify
-    pulseaudio
+    # The greeter runs as its own user and cannot see the wise profile.
     adwaita-icon-theme  # the cursor `look` names
     gnome-themes-extra  # the GTK theme `look` names
   ];
-
-  # First-boot provisioning: clone the dotfiles repo, once. Home Manager's links
-  # point into the checkout, so they dangle until this finishes.
-  #
-  # Not a home.activation step — that runs inside home-manager-wise.service,
-  # which has TimeoutStartSec=5m, and the clone retries on a network that may
-  # not be up yet.
-  systemd.services.dotfiles-provision = {
-    description = "Clone the dotfiles repo, once";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "nix-daemon.socket" ];
-
-    path = with pkgs; [ git openssh ];
-
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      User = "wise";
-      TimeoutStartSec = "infinity";
-    };
-
-    script = ''
-      set -uo pipefail
-      cd "$HOME"
-
-      # Deliberately not ordered on network-online.target: iwd owns wlan0
-      # outside networkd and the wired link is RequiredForOnline=no, so nothing
-      # is left for systemd-networkd-wait-online to wait for and it times out
-      # instead of returning, which is why it is disabled above. Retrying is
-      # what actually works here.
-      if [ ! -d dotfiles/.git ]; then
-        for attempt in 1 2 3 4 5 6; do
-          git clone https://github.com/tjwise99/dotfiles.git dotfiles && break
-          echo "clone failed (attempt $attempt) — retrying in 15s"
-          sleep 15
-        done
-      fi
-      [ -d dotfiles/.git ] || { echo "no network — clone https://github.com/tjwise99/dotfiles.git into ~ by hand"; exit 1; }
-    '';
-  };
 
   # VM-only. Applied when building system.build.vm, ignored on real hardware,
   # so it can live here permanently rather than being a branch to remember.
@@ -433,7 +349,7 @@ in
       { from = "host"; host.port = 2222; guest.port = 22; }
     ];
 
-    # Log straight into Sway. Without a session nothing execs theme/session.sh, so
+    # Log straight into Sway. Without a session nothing starts sway-session.target, so
     # the whole theme pipeline — the part with no equivalent on the metal path
     # yet — cannot be exercised here at all.
     services.greetd.settings.initial_session = {

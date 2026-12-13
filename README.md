@@ -1,7 +1,7 @@
 # WiseOS
 
-NixOS and Home Manager configuration for two ThinkPads — `wise-laptop` (E15, Intel) and `wise-p14s`
-(P14s Gen 3, AMD) — and the Home Manager userland of a WSL box. Putting a host onto a wiped disk is
+NixOS and Home Manager configuration for a ThinkPad — `wise-p14s` (P14s Gen 3, AMD) — and the Home
+Manager userland of a WSL box. Putting a host onto a wiped disk is
 the runbook in [`docs/install.md`](docs/install.md).
 
 `nixos-rebuild build-vm` boots a host's full system config in QEMU from the same flake, so a change
@@ -26,41 +26,43 @@ files the links point at. Nothing in `dotfiles` deploys, installs or checks anyt
 | Path                   | Contents                                                           |
 | ---------------------- | ------------------------------------------------------------------ |
 | `flake.nix`            | Inputs and the outputs, sharing one nixpkgs pin                    |
-| `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer |
-| `home/graphical-session.nix` | Links for a machine with a screen — both laptops             |
+| `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer, the first-run clone of `~/dotfiles` |
+| `home/graphical-session.nix` | The desktop's packages, links and session services for a machine with a screen |
 | `home/wsl.nix`         | The WSL box's always-on Claude lead session                        |
 | `home/gh-dash.patch`   | The `is:blocked` filter and switcher change applied to nixpkgs' gh-dash |
-| `hosts/common.nix`     | The system both laptops share                                      |
-| `hosts/secrets.yaml`   | The encrypted secrets both laptops decrypt                         |
-| `hosts/<host>/`        | One laptop: its hostname, quirks, hardware file, and (P14s) its disko `disk.nix` |
+| `hosts/common.nix`     | The system every NixOS host shares                                 |
+| `hosts/secrets.yaml`   | The encrypted secrets every NixOS host decrypts                         |
+| `hosts/<host>/`        | One host: its hostname, quirks, hardware file and disko `disk.nix` |
 | `justfile`, `scripts/` | The checks, `just verify` — the one recipe CI runs — and `just install-host` |
 | `tests/`               | Fixtures for the checks, and the install's end-to-end VM test      |
 
 ## The outputs
 
-The two laptops and the WSL home config, all evaluating against the same `nixpkgs`, so what is
-proved in one is true in the others. `wise-p14s` adds nixos-hardware's
+The laptop and the WSL home config, both evaluating against the same `nixpkgs`, so what is
+proved in one is true in the other. `wise-p14s` adds nixos-hardware's
 `lenovo-thinkpad-p14s-amd-gen3` profile in `flake.nix`. What a machine gets is its list of Home
 Manager imports in `flake.nix`: `home/wise.nix` on every machine, plus `home/graphical-session.nix`
-on the laptops or `home/wsl.nix` on the WSL box. There are no switches inside the files.
+on the laptop or `home/wsl.nix` on the WSL box. There are no switches inside the files.
 
 ## What you run
 
 This checkout lives at `~/code/WiseOS` on every host.
 
 ```sh
-sudo nixos-rebuild switch --flake ~/code/WiseOS                        # a laptop: system, packages, runtimes and links
+sudo nixos-rebuild switch --flake ~/code/WiseOS                        # the laptop: system, packages, runtimes and links
 home-manager switch -b hm-backup --flake ~/code/WiseOS#wsl             # the WSL box: packages, runtimes and links
 nixos-rebuild build-vm --flake ~/code/WiseOS#wise-p14s                 # build a bootable QEMU VM, then ./result/bin/run-*-vm
 ```
 
 `-b hm-backup` moves a real file that is in the way of a link aside to `<name>.hm-backup`; the
-laptops set the same extension in `flake.nix`. A symlink in the way is never backed up, so it has to
+NixOS hosts set the same extension in `flake.nix`. A symlink in the way is never backed up, so it has to
 be removed by hand.
 
 Two units come from Home Manager on every host: `dotfiles-sync.timer`, which runs `tools/sync.sh`
-every 20 minutes, and the user tmpfiles rule that ages out `/tmp/claude-<uid>`. On the WSL box
-`claude-lead.service` starts the always-on Claude lead (tmux session `wsl-lead-dispatcher`); lingering, which lets it start at
+every 20 minutes, and the user tmpfiles rule that ages out `/tmp/claude-<uid>`. On a machine with a
+screen `home/graphical-session.nix` adds the session services; `systemctl --user restart theme`
+re-renders the theme. On the WSL box `claude-lead.service` starts the always-on Claude lead (tmux
+session `wsl-lead-dispatcher`); lingering, which lets it start at
 boot with no login, is a one-time step of the bootstrap because it needs root.
 
 `nixos-rebuild build-vm` needs no NixOS and no root. The QEMU module overrides `fileSystems` with
@@ -106,11 +108,11 @@ caught — is now in place with sops-nix; see [Secrets](#secrets).
 
 `sops-nix` encrypts secrets at rest in the repo and decrypts them at activation into `/run` — never
 into the world-readable `/nix/store`, and never as plaintext in a committed file. Today there is one:
-`wise_password_hash`, the `wise` account's login hash, in `hosts/secrets.yaml`, shared by both laptops.
+`wise_password_hash`, the `wise` account's login hash, in `hosts/secrets.yaml`, shared by every NixOS host.
 
 One age key does three jobs, and its private half is in the repo for none of them. It lives at
 `~/.config/sops/age/keys.txt` on this dev host, where the `sops` CLI uses it to edit the repo; the
-QEMU VM does not get it (see below); and on each laptop it is placed at `/var/lib/sops-nix/key.txt` at
+QEMU VM does not get it (see below); and on each NixOS host it is placed at `/var/lib/sops-nix/key.txt` at
 install time, which is where the running system reads it. `.sops.yaml` records only the _public_ key.
 
 ```sh
@@ -173,18 +175,18 @@ not a version to bump for freshness; changing it opts into changed stateful defa
 
 ## First boot
 
-`systemd.services.dotfiles-provision` clones [`dotfiles`](https://github.com/tjwise99/dotfiles) once.
-The checkout's `.git` is what makes it idempotent. It is a unit of its own rather than a
-`home.activation` step, because `home-manager-wise.service` has `TimeoutStartSec=5m` and the clone
-retries on a network that may not be up yet. It clones over **HTTPS**, because a fresh machine has
-no SSH keys (`local/` is deliberately unsynced), which means `tools/sync.sh` cannot push until the
-remote is switched:
+Home Manager's activation clones [`dotfiles`](https://github.com/tjwise99/dotfiles) when
+`~/dotfiles/.git` is missing, on every machine, WSL included; installing the Home Manager config is
+the whole bootstrap. On NixOS activation runs at boot, before login, and clones when the network is
+up. It clones over **HTTPS**, because a fresh machine has no SSH keys (`local/` is deliberately
+unsynced), and sets an SSH push URL on that clone so `tools/sync.sh` can push once a key exists.
+Every later activation finds the checkout and does nothing.
 
-```sh
-git -C ~/dotfiles remote set-url origin git@github.com:tjwise99/dotfiles.git
-```
-
-Until then the shell reports a sync failure at every prompt. That is the chosen trade, not a bug.
+A clone that misses the network, such as an offline first boot or wifi still associating, warns and
+activation carries on: the links are made, dangling, and the next boot or switch clones again. Until
+then the first session comes up on Sway's packaged config. Its terminal and launcher keys name foot
+and wmenu, which this config does not install, so that session has no terminal: `$mod+Shift+e` logs
+out, or use a TTY, then reboot or switch.
 
 ## What NixOS does not give you
 
@@ -202,18 +204,5 @@ a project that pins its own tools through mise gets prebuilt ones, and mise's No
 `/lib64/ld-linux-x86-64.so.2`, which does not exist. `programs.nix-ld.enable` supplies a loader; its
 default library set already covers `libstdc++` and `libgcc`.
 
-**The session can beat provisioning.** A login while `dotfiles-provision` is still cloning,
-before `~/.config/sway` exists, gets Sway's packaged config. `swaymsg reload` would find the new
-one, but Sway runs `exec` lines only at login, so the theme, the bar, the idle lock and the lid
-handling would still be missing. Log out once the unit has finished. The packaged config's terminal
-and launcher keys name foot and wmenu, which this config does not install, so that first session
-has no terminal: `$mod+Shift+e` logs out, or use a TTY.
-
 **The VM runner passes QEMU no video device at all.** `-vga qxl` gives Sway one, and it renders
 there with no further setting.
-
-## Open
-
-- `wise-p14s`'s hardware file is a stand-in until the install replaces it with the generated one.
-  Its wifi (Qualcomm, `ath11k`), suspend, backlight and amdgpu display are first exercised there,
-  from the installer USB where iterating is still possible.

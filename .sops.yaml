@@ -4,7 +4,7 @@
 # halves never appear here or anywhere in this repo. The admin key below is
 # generated once with `age-keygen` and lives only at
 # `~/.config/sops/age/keys.txt` on the dev host and, after install, at
-# `/var/lib/sops-nix/key.txt` on each laptop (see docs/install.md). The
+# `/var/lib/sops-nix/key.txt` on each NixOS host (see docs/install.md). The
 # same key serves the `sops` CLI that edits this repo and the installed system
 # that decrypts at boot; the VM deliberately does not carry it (it drops the
 # secret and uses initialPassword — see hosts/common.nix vmVariant).

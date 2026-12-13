@@ -1,5 +1,5 @@
 {
-  description = "WiseOS — NixOS and Home Manager configuration for the laptops";
+  description = "WiseOS — NixOS and Home Manager configuration for the laptop";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -156,7 +156,7 @@
         wsl = genericLinuxHome "tjwise";
       };
 
-      # One laptop each, on the same shared system (hosts/common.nix). Apply on
+      # The laptop, on the shared system (hosts/common.nix). Apply on
       # the machine itself with `sudo nixos-rebuild switch --flake .`, which picks
       # the output named after the hostname; build-vm boots a host in QEMU to
       # test a change before it reaches the metal:
@@ -165,7 +165,6 @@
       # No `system` argument: nixpkgs.hostPlatform in each hardware file is what
       # sets it, and passing both is an eval conflict.
       nixosConfigurations = {
-        wise-laptop = nixosHost [ ./hosts/wise-laptop ];
         wise-p14s = nixosHost [
           ./hosts/wise-p14s
           nixos-hardware.nixosModules.lenovo-thinkpad-p14s-amd-gen3

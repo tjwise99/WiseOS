@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 
-# Everything every machine gets: the Ubuntu WSL box and the NixOS laptops. The
-# laptops add graphical-session.nix and the WSL box adds wsl.nix, chosen by the
+# Everything every machine gets: the Ubuntu WSL box and the NixOS hosts. The
+# NixOS hosts add graphical-session.nix and the WSL box adds wsl.nix, chosen by the
 # imports in flake.nix. Nothing here may need X, a radio or particular hardware
 # — that belongs in hosts/.
 #
@@ -62,7 +62,8 @@ let
   # Each link points at the live checkout, so editing a file in ~/dotfiles
   # takes effect at once. Whole directories are linked, never their files: apps
   # write new files into them (skills' trash, theme output, the plugin lock).
-  link = p: config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/${p}";
+  checkout = "${config.home.homeDirectory}/dotfiles";
+  link = p: config.lib.file.mkOutOfStoreSymlink "${checkout}/${p}";
 in
 
 {
@@ -221,7 +222,7 @@ in
   };
 
   # Ages out stale Claude Code scratch so the RAM-backed /tmp does not fill.
-  # %U is the numeric uid, which differs between the laptops and the WSL user.
+  # %U is the numeric uid, which differs between the NixOS hosts and the WSL user.
   systemd.user.tmpfiles.rules = [ "e /tmp/claude-%U - - - am:3d" ];
 
   # The one polkit agent, so every host authenticates root the same way
@@ -232,6 +233,23 @@ in
   services.polkit-gnome.enable = true;
 
   programs.home-manager.enable = true;
+
+  # The checkout every link points into. Cloned over HTTPS because a fresh
+  # machine has no SSH keys, with an SSH push URL on that clone so
+  # tools/sync.sh can push once a key exists. A failed clone, such as an
+  # offline first boot, warns and leaves activation to finish; the next
+  # activation tries again.
+  home.activation.cloneDotfiles = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    if [ ! -d "${checkout}/.git" ]; then
+      if run ${lib.getExe' pkgs.coreutils "timeout"} 60 ${lib.getExe pkgs.git} \
+          clone https://github.com/tjwise99/dotfiles.git "${checkout}"; then
+        run ${lib.getExe pkgs.git} -C "${checkout}" \
+          remote set-url --push origin git@github.com:tjwise99/dotfiles.git
+      else
+        warnEcho "dotfiles clone failed; the links dangle until the next activation clones it"
+      fi
+    fi
+  '';
 
   # silence the news alerts that pop up when rebuilding
   news.display = "silent";

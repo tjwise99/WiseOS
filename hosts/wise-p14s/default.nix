@@ -28,8 +28,7 @@
   # fails visibly if they never appear. The end is written first so it never
   # falls below the start. For a full charge before a trip, write 100 to
   # charge_control_end_threshold by hand; the next boot, or restarting this
-  # unit, restores 80. Not on wise-laptop: the E15's firmware does not hold the
-  # values it is given.
+  # unit, restores 80.
   systemd.services.battery-charge-limit = {
     description = "Hold the battery between 75% and 80%";
     wantedBy = [ "multi-user.target" ];
