@@ -148,8 +148,7 @@ fwupdmgr update
 
 **Commit the hardware file.** `just install-host` wrote it into the existing machine's checkout; review
 its diff against the stand-in, run `just verify`, and land it through a PR. From then on,
-`sudo nixos-rebuild switch --flake ~/code/WiseOS` rebuilds whichever host it runs on, picked
-by hostname.
+`nh os switch` rebuilds whichever host it runs on, picked by hostname.
 
 ## What is only testable here
 

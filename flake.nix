@@ -141,14 +141,12 @@
     {
       homeConfigurations = {
         # The Ubuntu WSL box: home/wise.nix plus home/wsl.nix.
-        #     home-manager switch -b hm-backup --flake .#wsl
         wsl = genericLinuxHome "tjwise";
       };
 
-      # The laptop, on the shared system (hosts/common.nix). Apply on
-      # the machine itself with `sudo nixos-rebuild switch --flake .`, which picks
-      # the output named after the hostname; build-vm boots a host in QEMU to
-      # test a change before it reaches the metal:
+      # The laptop, on the shared system (hosts/common.nix). The README's "What
+      # you run" applies it; build-vm boots a host in QEMU to test a change
+      # before it reaches the metal:
       #     nixos-rebuild build-vm --flake .#wise-p14s
       #
       # No `system` argument: nixpkgs.hostPlatform in each hardware file is what

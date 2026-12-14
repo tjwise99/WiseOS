@@ -61,7 +61,7 @@ in
   # iwd owns wlan0 outside networkd and the only networkd-managed link is the
   # wired port, which is RequiredForOnline=no — so networkd never reaches an
   # "online" state and systemd-networkd-wait-online times out at 120s on every
-  # boot, leaving the system degraded and every `nixos-rebuild switch` non-zero.
+  # boot, leaving the system degraded and every switch non-zero.
   # Nothing orders on network-online.target here, so there is nothing for it to
   # gate.
   systemd.network.wait-online.enable = false;
@@ -375,15 +375,20 @@ in
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  # configurationLimit trims only the boot menu; every system generation and its
-  # closure stays in the store until something deletes the generation. 14 days
-  # still covers a rollback across a bad update. A `result` symlink in a working
-  # tree is a GC root of its own and outlives this.
-  nix.gc = {
-    automatic = true;
-    dates = "weekly";
-    options = "--delete-older-than 14d";
+  # nh's clean timer is the garbage collector: configurationLimit trims only the
+  # boot menu, and every generation and its closure stays in the store until
+  # something deletes the generation. --keep-since applies to `result` links in
+  # working trees too. nh elevates with pkexec.
+  programs.nh = {
+    enable = true;
+    flake = "${config.users.users.wise.home}/code/WiseOS";
+    clean = {
+      enable = true;
+      dates = "weekly";
+      extraArgs = "--keep-since 14d";
+    };
   };
+  environment.variables.NH_ELEVATION_STRATEGY = "pkexec";
 
   # Hard-links identical files across store paths. A timer rather than
   # auto-optimise-store, which pays the cost inside every build.

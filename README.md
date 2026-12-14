@@ -50,10 +50,15 @@ on the laptop or `home/wsl.nix` on the WSL box. There are no switches inside the
 This checkout lives at `~/code/WiseOS` on every host.
 
 ```sh
-sudo nixos-rebuild switch --flake ~/code/WiseOS                        # the laptop: system, packages, runtimes and links
-home-manager switch -b hm-backup --flake ~/code/WiseOS#wsl             # the WSL box: packages, runtimes and links
+nh os switch --ask                                                     # the laptop: system, packages, runtimes and links
+nh home switch -c wsl -b hm-backup --ask                               # the WSL box: packages, runtimes and links
 nixos-rebuild build-vm --flake ~/code/WiseOS#wise-p14s                 # build a bootable QEMU VM, then ./result/bin/run-*-vm
 ```
+
+`nh` builds from `~/code/WiseOS`, prints the package diff against what is running, and with `--ask`
+waits for a yes before activating. On the laptop `nh os test` activates without a boot entry,
+`nh os info` lists the generations, and a weekly clean timer (`hosts/common.nix`) is the garbage
+collector.
 
 `-b hm-backup` moves a real file that is in the way of a link aside to `<name>.hm-backup`; the
 NixOS hosts set the same extension in `flake.nix`. A symlink in the way is never backed up, so it has to
