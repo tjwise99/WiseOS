@@ -54,7 +54,8 @@ let
 
   # nixpkgs' gh-dash with the local patch: the is:blocked filter token, which
   # cannot run server-side (GitHub's search index does not carry issue
-  # dependencies), and the switcher without the notifications view.
+  # dependencies), a milestone column in the issues view, and the switcher
+  # without the notifications view.
   gh-dash = pkgs.gh-dash.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./gh-dash.patch ];
   });
@@ -80,9 +81,6 @@ in
     claude-code
 
     lazydocker
-
-    # browser driving functionality
-    playwright-driver.browsers
 
     # Runtimes. Majors are named so a flake.lock bump cannot change one silently.
     python313            # mason validates requires-python, and some tools need < 3.14
@@ -126,11 +124,9 @@ in
     ueberzugpp
   ];
 
- # Tell Playwright where to find the Nix-bundled browser binaries
-  home.sessionVariables = {
-    PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
-    GOPATH = "${config.home.homeDirectory}/.local/share/go";
-  };
+  # Go's module cache and installed binaries under the XDG data directory
+  # rather than a ~/go in the home directory.
+  home.sessionVariables.GOPATH = "${config.home.homeDirectory}/.local/share/go";
 
   home.file = {
     ".profile".source = link "shell/profile";
