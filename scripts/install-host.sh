@@ -12,8 +12,7 @@
 #
 # The home goes last so a failed copy leaves an installed system and resumes
 # with one rsync rather than a reinstall. --no-home is for a machine that is
-# not replacing this one: it starts from an empty home, and first activation
-# clones dotfiles into it.
+# not replacing this one: it starts from an empty home.
 #
 # Run through `just install-host`; flake.nix packages it with its tools.
 set -euo pipefail
@@ -35,16 +34,20 @@ EOF
 [ $# -ge 2 ] || usage
 host=$1 target=$2
 shift 2
-port=22 home=$HOME assume_yes=
+port=22 home=$HOME home_given='' no_home='' assume_yes=
 while [ $# -gt 0 ]; do
     case $1 in
         --port) port=$2; shift 2 ;;
-        --home) home=$2; shift 2 ;;
-        --no-home) home=; shift ;;
+        --home) home=$2 home_given=1; shift 2 ;;
+        --no-home) no_home=1; shift ;;
         --yes) assume_yes=1; shift ;;
         *) usage ;;
     esac
 done
+if [ -n "$no_home" ]; then
+    [ -z "$home_given" ] || usage
+    home=
+fi
 
 repo=$(git rev-parse --show-toplevel)
 flake="$repo#$host"

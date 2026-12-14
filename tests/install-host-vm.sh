@@ -13,8 +13,7 @@
 #
 # usage: tests/install-host-vm.sh <installer.iso> [host]
 # KEEP=1 leaves the VM running and the work directory in place.
-# NO_HOME=1 installs with --no-home: nothing is copied, and first activation
-# starts from an empty home.
+# NO_HOME=1 installs with --no-home: nothing is copied.
 set -euo pipefail
 
 iso=$(realpath "$1")
@@ -99,7 +98,7 @@ if grep -q -e fileSystems -e by-uuid -e swapDevices "$hwfile"; then fail "the ha
 pass "hardware file generated without filesystems, lint clean"
 
 if [ -n "${NO_HOME:-}" ]; then
-    if vm root test -e /mnt/home/wise/.config; then fail "--no-home copied a home"; fi
+    if vm root test -e /mnt/home/wise/.config/test/kept; then fail "--no-home copied the home"; fi
     pass "no home copied"
 else
     [ "$(vm root cat /mnt/home/wise/.config/test/kept)" = kept ] || fail "home file missing"

@@ -139,8 +139,9 @@ install is where the real path runs, verified in `docs/install.md` before the re
 host onto one booted from the stock NixOS installer: it partitions from the host's `disk.nix` with
 disko, writes the generated hardware file (no filesystems) back into this checkout, builds and
 installs with nixos-anywhere along with the age key and this machine's saved wifi, checks the
-passwords landed, and copies the home across unless told `--no-home`. [`docs/install.md`](docs/install.md) is the runbook around it — firmware, the three
-lines typed on the installer, and first boot.
+passwords landed, and copies the home across unless told `--no-home`.
+[`docs/install.md`](docs/install.md) is the runbook around it — firmware, the three lines typed on
+the installer, and first boot.
 
 ## Home Manager owns packages and links
 
