@@ -143,7 +143,6 @@ in
     # ~/.claude also holds projects/, history.jsonl and caches, so its children
     # are linked one by one.
     ".claude/CLAUDE.md".source = link "claude/CLAUDE.md";
-    ".claude/settings.json".source = link "claude/settings.json";
     ".claude/agents".source = link "claude/agents";
     ".claude/skills".source = link "claude/skills";
     ".claude/commands".source = link "claude/commands";
@@ -238,6 +237,14 @@ in
         warnEcho "dotfiles clone failed; the links dangle until the next activation clones it"
       fi
     fi
+  '';
+
+  # Claude Code's /config writes settings.json and cannot save it through a
+  # home.file link, which resolves via the read-only store, so this one link
+  # points straight at the checkout.
+  home.activation.claudeSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    run mkdir -p "$HOME/.claude"
+    run ln -sfn "${checkout}/claude/settings.json" "$HOME/.claude/settings.json"
   '';
 
   # silence the news alerts that pop up when rebuilding
