@@ -8,8 +8,6 @@
 {
   home.packages = [ pkgs.tmux ];
 
-  # nh home switch needs -c wsl: nh looks for homeConfigurations.<user>, and the
-  # output is named for the host.
   programs.nh = {
     enable = true;
     flake = "${config.home.homeDirectory}/code/WiseOS";
