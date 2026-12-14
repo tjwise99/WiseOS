@@ -141,14 +141,12 @@
     {
       homeConfigurations = {
         # The Ubuntu WSL box: home/wise.nix plus home/wsl.nix.
-        #     nh home switch -c wsl -b hm-backup
         wsl = genericLinuxHome "tjwise";
       };
 
-      # The laptop, on the shared system (hosts/common.nix). Apply on the
-      # machine itself with `nh os switch`, which picks the output named after
-      # the hostname; build-vm boots a host in QEMU to test a change before it
-      # reaches the metal:
+      # The laptop, on the shared system (hosts/common.nix). The README's "What
+      # you run" applies it; build-vm boots a host in QEMU to test a change
+      # before it reaches the metal:
       #     nixos-rebuild build-vm --flake .#wise-p14s
       #
       # No `system` argument: nixpkgs.hostPlatform in each hardware file is what

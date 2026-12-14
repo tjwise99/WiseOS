@@ -56,8 +56,9 @@ nixos-rebuild build-vm --flake ~/code/WiseOS#wise-p14s                 # build a
 ```
 
 `nh` builds from `~/code/WiseOS`, prints the package diff against what is running, and with `--ask`
-waits for a yes before activating; `nh os test` activates without a boot entry. `nh os info` lists
-the generations. Its weekly clean timer keeps 14 days of them.
+waits for a yes before activating. On the laptop `nh os test` activates without a boot entry,
+`nh os info` lists the generations, and a weekly clean timer (`hosts/common.nix`) is the garbage
+collector.
 
 `-b hm-backup` moves a real file that is in the way of a link aside to `<name>.hm-backup`; the
 NixOS hosts set the same extension in `flake.nix`. A symlink in the way is never backed up, so it has to

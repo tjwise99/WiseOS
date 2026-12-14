@@ -61,7 +61,7 @@ in
   # iwd owns wlan0 outside networkd and the only networkd-managed link is the
   # wired port, which is RequiredForOnline=no — so networkd never reaches an
   # "online" state and systemd-networkd-wait-online times out at 120s on every
-  # boot, leaving the system degraded and every `nixos-rebuild switch` non-zero.
+  # boot, leaving the system degraded and every switch non-zero.
   # Nothing orders on network-online.target here, so there is nothing for it to
   # gate.
   systemd.network.wait-online.enable = false;
@@ -375,14 +375,10 @@ in
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  # nh wraps the rebuild: `nh os switch` (or `test`, `boot`) builds, shows the
-  # package diff against the running system and, with --ask, waits before
-  # activating. Root goes through pkexec, as everywhere else on these hosts.
-  #
-  # Its clean timer is the garbage collector. configurationLimit trims only the
-  # boot menu; every generation and its closure stays in the store until
-  # something deletes the generation. 14 days still covers a rollback across a
-  # bad update. Stale `result` links in working trees older than that go too.
+  # nh's clean timer is the garbage collector: configurationLimit trims only the
+  # boot menu, and every generation and its closure stays in the store until
+  # something deletes the generation. --keep-since applies to `result` links in
+  # working trees too. nh elevates with pkexec.
   programs.nh = {
     enable = true;
     flake = "${config.users.users.wise.home}/code/WiseOS";

@@ -1,15 +1,15 @@
 { config, lib, pkgs, ... }:
 
-# The WSL box only: the always-on Claude lead session. That host has no desktop
-# session to start a terminal from, so a user unit starts one in tmux at boot.
-# Linger, which lets the user manager start at boot with no login, needs root
-# and stays a step of the bootstrap.
+# The WSL box only: nh's flake and the always-on Claude lead session. That host
+# has no desktop session to start a terminal from, so a user unit starts one in
+# tmux at boot. Linger, which lets the user manager start at boot with no login,
+# needs root and stays a step of the bootstrap.
 
 {
   home.packages = [ pkgs.tmux ];
 
-  # `nh home switch -c wsl` rebuilds from the checkout with a package diff; -c
-  # because the output is named for the host, not the user.
+  # nh home switch needs -c wsl: nh looks for homeConfigurations.<user>, and the
+  # output is named for the host.
   programs.nh = {
     enable = true;
     flake = "${config.home.homeDirectory}/code/WiseOS";
