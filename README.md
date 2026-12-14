@@ -28,7 +28,7 @@ files the links point at. Nothing in `dotfiles` deploys, installs or checks anyt
 | `flake.nix`            | Inputs and the outputs, sharing one nixpkgs pin                    |
 | `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer, the first-run clone of `~/dotfiles` |
 | `home/graphical-session.nix` | The desktop's packages, links and session services for a machine with a screen |
-| `home/wsl.nix`         | The WSL box's nh settings and always-on Claude lead session        |
+| `home/wsl.nix`         | The WSL box's nh flake and always-on Claude lead session           |
 | `home/gh-dash.patch`   | The `is:blocked` filter, milestone column and switcher change applied to nixpkgs' gh-dash |
 | `hosts/common.nix`     | The system every NixOS host shares                                 |
 | `hosts/secrets.yaml`   | The encrypted secrets every NixOS host decrypts                         |
@@ -60,9 +60,9 @@ waits for a yes before activating. On the laptop `nh os test` activates without 
 `nh os info` lists the generations, and a weekly clean timer (`hosts/common.nix`) is the garbage
 collector.
 
-A real file in the way of a link is moved aside to `<name>.hm-backup`, set in `home/wsl.nix` and,
-for the NixOS hosts, in `flake.nix`. A symlink in the way is never backed up, so it has to be removed
-by hand.
+A real file in the way of a link is moved aside to `<name>.hm-backup` (`hmBackup` in `flake.nix`). On
+the WSL box that takes a shell started after the first switch, which is why the bootstrap's first
+switch passes `-b hm-backup`. A symlink in the way is never backed up, so it has to be removed by hand.
 
 Two units come from Home Manager on every host: `dotfiles-sync.timer`, which runs `tools/sync.sh`
 every 20 minutes, and the user tmpfiles rule that ages out `/tmp/claude-<uid>`. On a machine with a

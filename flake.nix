@@ -49,6 +49,11 @@
   outputs = { self, nixpkgs, nixpkgs-unstable, home-manager, sops-nix, nixos-hardware, disko, ... }:
     let
       system = "x86_64-linux";
+      # A real file in the way of a link is moved aside to <name>.hm-backup
+      # rather than failing an activation. The NixOS hosts take it as Home
+      # Manager's option; the standalone home as the variable `-b` would set,
+      # which nh passes through to activation.
+      hmBackup = "hm-backup";
       # One list, reaching both outputs. They take it by different routes:
       # nixosSystem builds its own pkgs from the nixpkgs.* options, so it is
       # handed this as a module below; homeManagerConfiguration builds none and
@@ -112,6 +117,7 @@
             targets.genericLinux.enable = true;
             home.username = username;
             home.homeDirectory = "/home/${username}";
+            home.sessionVariables.HOME_MANAGER_BACKUP_EXT = hmBackup;
           }
         ];
       };
@@ -127,9 +133,7 @@
           {
             home-manager.useGlobalPkgs = true;
             home-manager.useUserPackages = true;
-            # A real file in the way of a link is moved aside to <name>.hm-backup
-            # rather than failing the first activation.
-            home-manager.backupFileExtension = "hm-backup";
+            home-manager.backupFileExtension = hmBackup;
             home-manager.users.wise.imports = [
               ./home/wise.nix
               ./home/graphical-session.nix
