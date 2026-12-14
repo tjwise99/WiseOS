@@ -72,15 +72,10 @@ VM.
 
 ## Checks
 
-`just verify` — CI runs this one recipe, so the two cannot drift. It is gitleaks, then
-`nix flake check -L`, whose checks are listed in `checks.nix`; gitleaks stays outside them because
-a flake's source carries no git history to scan. One check rebuilds alone with
-`nix build -L .#checks.x86_64-linux.<name>`.
-
-Nothing builds. Every output is evaluated to a derivation path, which catches a misspelled option or
-a missing module in about a minute; the build itself is exercised by `nixos-rebuild build-vm` above.
-Output names are discovered rather than listed, so a host added to `flake.nix` is covered without
-touching the check.
+`just verify` — CI runs this one recipe, so the two cannot drift. It runs gitleaks, then
+`nix flake check -L`; `checks.nix` lists the checks and says why each is shaped as it is. Build one
+alone with `nix build -L .#checks.x86_64-linux.<name>`, adding `--rebuild` to rerun one already
+built.
 
 `check-privacy` is the one worth knowing about, because this repo is public and a credential scanner
 cannot see what leaks here: a disk UUID, an SSID or a wireless passphrase is not credential-shaped,
