@@ -120,7 +120,8 @@ in
       ln -s ${jupyter}/bin/jupyter* $out/bin/
     '')
 
-    # yazi carries its own previewers (ffmpeg, poppler, 7zz, imagemagick…)
+    # yazi carries its own previewers (ffmpeg, poppler, 7zz, imagemagick…);
+    # images in alacritty go through ueberzugpp below.
     yazi
 
     # ranger and its previews
