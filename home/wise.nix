@@ -109,6 +109,7 @@ in
     ripgrep
     fzf
     zoxide
+    starship             # the prompt; zshrc runs its init
     delta
     bitwarden-cli        # bw
 
@@ -145,7 +146,6 @@ in
     ".profile".source = link "shell/profile";
     ".zshenv".source = link "zsh/zshenv";
     ".zshrc".source = link "zsh/zshrc";
-    ".p10k.zsh".source = link "zsh/p10k.zsh";
     ".gitconfig".source = link "git/gitconfig";
     ".local/bin/clip".source = link "bin/clip";
     ".local/bin/claude-spawn".source = link "bin/claude-spawn";
@@ -175,6 +175,7 @@ in
 
     "ranger".source = link "ranger";
     "htop".source = link "htop";
+    "starship.toml".source = link "starship/starship.toml";
     "ccstatusline".source = link "ccstatusline";
     "nvim".source = link "nvim";
   };
@@ -191,7 +192,6 @@ in
 
     # One path on every host for zshrc to read the plugins from.
     "zsh/plugins".source = pkgs.linkFarm "zsh-plugins" [
-      { name = "powerlevel10k"; path = "${pkgs.zsh-powerlevel10k}/share/zsh-powerlevel10k"; }
       { name = "zsh-autosuggestions"; path = "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions"; }
       { name = "zsh-history-substring-search"; path = "${pkgs.zsh-history-substring-search}/share/zsh-history-substring-search"; }
       { name = "zsh-syntax-highlighting"; path = "${pkgs.zsh-syntax-highlighting}/share/zsh-syntax-highlighting"; }
