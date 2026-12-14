@@ -67,8 +67,8 @@
       # standalone pkgs below and the NixOS host's own set. The unstable import
       # carries the same unfree predicate so the unfree ones evaluate. Each is a
       # leaf application built against unstable's own libraries; anything in
-      # the 26.05 set that takes one as an input (vscode-with-extensions, say)
-      # gets the unstable build, and no 26.05 system component does.
+      # the 26.05 set that takes one as an input gets the unstable build, and
+      # no 26.05 system component does.
       #
       # discord: the packaged desktop core pins an OpenH264 build; the
       # server-delivered client downloads its own and deletes the rest. When
