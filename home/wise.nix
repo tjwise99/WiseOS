@@ -120,6 +120,9 @@ in
       ln -s ${jupyter}/bin/jupyter* $out/bin/
     '')
 
+    # yazi carries its own previewers (ffmpeg, poppler, 7zz, imagemagick…)
+    yazi
+
     # ranger and its previews
     ranger
     highlight            # source code
