@@ -32,6 +32,9 @@
   systemd.services.battery-charge-limit = {
     description = "Hold the battery between 75% and 80%";
     wantedBy = [ "multi-user.target" ];
+    # Skipped where the firmware declares no battery (a desktop, a VM). The
+    # ACPI device exists from the kernel's own scan; BAT0 waits on a module.
+    unitConfig.ConditionPathExistsGlob = "/sys/bus/acpi/devices/PNP0C0A:*";
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;

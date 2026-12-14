@@ -7,22 +7,25 @@
 #      (nixos-generate-config --no-filesystems) into this checkout;
 #   3. build the system here, stream it over, place the sops age key and this
 #      machine's saved wifi networks, install, and prove the passwords landed;
-#   4. copy a home directory into the new /home/wise, then offer to reboot.
+#   4. copy a home directory into the new /home/wise, unless --no-home, then
+#      offer to reboot.
 #
 # The home goes last so a failed copy leaves an installed system and resumes
-# with one rsync rather than a reinstall.
+# with one rsync rather than a reinstall. --no-home is for a machine that is
+# not replacing this one: it starts from an empty home.
 #
 # Run through `just install-host`; flake.nix packages it with its tools.
 set -euo pipefail
 
 usage() {
     cat <<'EOF'
-usage: install-host <host> <user@address> [--port N] [--home DIR] [--yes]
+usage: install-host <host> <user@address> [--port N] [--home DIR | --no-home] [--yes]
 
   <host>          a nixosConfigurations name, e.g. wise-p14s
   <user@address>  the installer, reachable over SSH as root
   --port N        SSH port (default 22)
   --home DIR      home directory to copy in (default: $HOME)
+  --no-home       copy no home; the new machine starts from an empty one
   --yes           erase without asking, and leave the reboot to the caller
 EOF
     exit 2
@@ -31,15 +34,20 @@ EOF
 [ $# -ge 2 ] || usage
 host=$1 target=$2
 shift 2
-port=22 home=$HOME assume_yes=
+port=22 home=$HOME home_given='' no_home='' assume_yes=
 while [ $# -gt 0 ]; do
     case $1 in
         --port) port=$2; shift 2 ;;
-        --home) home=$2; shift 2 ;;
+        --home) [ -n "${2:-}" ] || usage; home=$2 home_given=1; shift 2 ;;
+        --no-home) no_home=1; shift ;;
         --yes) assume_yes=1; shift ;;
         *) usage ;;
     esac
 done
+if [ -n "$no_home" ]; then
+    [ -z "$home_given" ] || usage
+    home=
+fi
 
 repo=$(git rev-parse --show-toplevel)
 flake="$repo#$host"
@@ -60,7 +68,7 @@ die() { gum style --foreground 1 --bold "✗ $*" >&2; exit 1; }
 
 [ -f "$hwfile" ] || die "no host '$host' in this flake (missing $hwfile)"
 [ -f "$age_key" ] || die "no age key at $age_key"
-[ -d "$home" ] || die "no home directory at $home"
+[ -z "$home" ] || [ -d "$home" ] || die "no home directory at $home"
 
 step "Reading $host's disk layout"
 disk=$(nix eval --raw "$repo#nixosConfigurations.$host.config.disko.devices.disk.main.device")
@@ -84,8 +92,13 @@ facts=$(remote "
     printf 'disk     %s\n' \"\$(lsblk -dno SIZE,MODEL $disk)\"
 ")
 excludes="$repo/scripts/home-copy.exclude"
-# A dry run against a path that does not exist sizes exactly what the copy sends.
-home_size=$(rsync -an --stats -h --exclude-from="$excludes" "$home/" /nonexistent/ | grep '^Total file size' | cut -d' ' -f4)
+if [ -n "$home" ]; then
+    # A dry run against a path that does not exist sizes exactly what the copy sends.
+    home_size=$(rsync -an --stats -h --exclude-from="$excludes" "$home/" /nonexistent/ | grep '^Total file size' | cut -d' ' -f4)
+    home_line="home     $home ($home_size, without scripts/home-copy.exclude)"
+else
+    home_line="home     none copied (--no-home)"
+fi
 
 extra=$(mktemp -d)
 trap 'rm -rf "$extra"' EXIT
@@ -104,7 +117,7 @@ if [ -d /var/lib/iwd ]; then
 fi
 
 title "$(gum style --bold "Install $host")" "" "$facts" \
-    "home     $home ($home_size, without scripts/home-copy.exclude)" \
+    "$home_line" \
     "wifi     $wifi saved network(s) from this machine" "" \
     "$(gum style --foreground 1 "Everything on $disk will be erased.")"
 
@@ -137,11 +150,13 @@ for account in wise root; do
     esac
 done
 
-step "Copying $home"
-copy=(rsync -aHAX --numeric-ids --info=progress2 --exclude-from="$excludes"
-    -e "ssh ${ssh_opts[*]}" "$home/" "root@$address:/mnt/home/wise/")
-"${copy[@]}" || die "the copy stopped; the system is installed, so resume it with: ${copy[*]}"
-ok "home copied"
+if [ -n "$home" ]; then
+    step "Copying $home"
+    copy=(rsync -aHAX --numeric-ids --info=progress2 --exclude-from="$excludes"
+        -e "ssh ${ssh_opts[*]}" "$home/" "root@$address:/mnt/home/wise/")
+    "${copy[@]}" || die "the copy stopped; the system is installed, so resume it with: ${copy[*]}"
+    ok "home copied"
+fi
 
 if [ -n "$assume_yes" ]; then
     ok "installed; not rebooting (--yes leaves that to the caller)"
