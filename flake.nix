@@ -46,7 +46,7 @@
     };
   };
 
-  outputs = { nixpkgs, nixpkgs-unstable, home-manager, sops-nix, nixos-hardware, disko, ... }:
+  outputs = { self, nixpkgs, nixpkgs-unstable, home-manager, sops-nix, nixos-hardware, disko, ... }:
     let
       system = "x86_64-linux";
       # One list, reaching both outputs. They take it by different routes:
@@ -168,5 +168,7 @@
         runtimeInputs = with pkgs; [ nixos-anywhere gum rsync openssh sops git coreutils gnugrep findutils deadnix ];
         text = builtins.readFile ./scripts/install-host.sh;
       };
+
+      checks.${system} = import ./checks.nix { inherit self pkgs; };
     };
 }

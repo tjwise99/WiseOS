@@ -157,7 +157,7 @@ hand — iterating on a suspend or display problem is far cheaper from there.
 machine booted from that ISO, on an NVMe disk sized like the P14s's, with a small test home and a
 throwaway copy of this checkout. It hands the installer your SSH key through an SMBIOS credential
 instead of the `curl` above, and checks: the generated hardware file has no filesystems and passes
-`check-lint`; the home landed without `.cache` and owned `1000:100`; the age key and wifi networks
+the lint check; the home landed without `.cache` and owned `1000:100`; the age key and wifi networks
 are in place. It then boots the installed disk — the copy adds an sshd for the test — and checks
 the system reached `running`, Home Manager activated over the copied home's stale links, and
 `/home` is the home partition, and leaves a screenshot.
