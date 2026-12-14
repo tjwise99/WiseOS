@@ -120,20 +120,10 @@ in
       ln -s ${jupyter}/bin/jupyter* $out/bin/
     '')
 
-    # ranger and its previews
-    ranger
-    highlight            # source code
-    poppler-utils        # pdftotext
-    ueberzugpp           # image preview backend
-    imagemagick          # convert
-    ffmpegthumbnailer    # video
-    mediainfo
-    exiftool
-    atool                # archive listing
-    p7zip                # 7z
-    catdoc               # .doc
-    odt2txt              # .odt
-    xlsx2csv             # .xlsx
+    # yazi carries its own previewers (ffmpeg, poppler, 7zz, imagemagick…);
+    # images in alacritty go through ueberzugpp.
+    yazi
+    ueberzugpp
   ];
 
  # Tell Playwright where to find the Nix-bundled browser binaries
@@ -173,7 +163,6 @@ in
     "gh/config.yml".source = link "gh/config.yml";
     "gh-dash/config.yml".source = link "gh-dash/config.yml";
 
-    "ranger".source = link "ranger";
     "htop".source = link "htop";
     "starship.toml".source = link "starship/starship.toml";
     "ccstatusline".source = link "ccstatusline";
