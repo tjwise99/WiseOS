@@ -70,17 +70,6 @@
       # the 26.05 set that takes one as an input (vscode-with-extensions, say)
       # gets the unstable build, and no 26.05 system component does.
       #
-      # brave: nixpkgs dropped it 2026-11-03 for lacking a committer maintainer
-      # (PR #582838 brave, brave-origin: drop) and re-added it 2026-11-07, which
-      # unstable-small carries before the nixos-26.05 channel does. Drop this
-      # once nixos-26.05 evaluates brave.
-      #
-      # vscode: 26.05 jumped 1.119 -> 1.144 without the build-script changes
-      # those releases needed, so its 1.144 fails to build (#584492 vscode
-      # 1.144.0 build failure) and, patched past that, cannot verify extension
-      # signatures (#584184 vsce-sign EACCES). Unstable carries the fixed
-      # script. Drop this once #584492 is closed on release-26.05.
-      #
       # discord: the packaged desktop core pins an OpenH264 build; the
       # server-delivered client downloads its own and deletes the rest. When
       # they disagree, H.264 streams show no video (error 2012). Drop this once
@@ -99,7 +88,7 @@
           };
         in
         {
-          inherit (unstable) brave discord vscode;
+          inherit (unstable) discord;
           claude-code = unstable.claude-code.override { inherit (prev) alsa-lib; };
         };
 
