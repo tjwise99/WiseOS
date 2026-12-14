@@ -375,15 +375,24 @@ in
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  # configurationLimit trims only the boot menu; every system generation and its
-  # closure stays in the store until something deletes the generation. 14 days
-  # still covers a rollback across a bad update. A `result` symlink in a working
-  # tree is a GC root of its own and outlives this.
-  nix.gc = {
-    automatic = true;
-    dates = "weekly";
-    options = "--delete-older-than 14d";
+  # nh wraps the rebuild: `nh os switch` (or `test`, `boot`) builds, shows the
+  # package diff against the running system and, with --ask, waits before
+  # activating. Root goes through pkexec, as everywhere else on these hosts.
+  #
+  # Its clean timer is the garbage collector. configurationLimit trims only the
+  # boot menu; every generation and its closure stays in the store until
+  # something deletes the generation. 14 days still covers a rollback across a
+  # bad update. Stale `result` links in working trees older than that go too.
+  programs.nh = {
+    enable = true;
+    flake = "${config.users.users.wise.home}/code/WiseOS";
+    clean = {
+      enable = true;
+      dates = "weekly";
+      extraArgs = "--keep-since 14d";
+    };
   };
+  environment.variables.NH_ELEVATION_STRATEGY = "pkexec";
 
   # Hard-links identical files across store paths. A timer rather than
   # auto-optimise-store, which pays the cost inside every build.

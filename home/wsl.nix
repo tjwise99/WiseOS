@@ -1,4 +1,4 @@
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 # The WSL box only: the always-on Claude lead session. That host has no desktop
 # session to start a terminal from, so a user unit starts one in tmux at boot.
@@ -7,6 +7,13 @@
 
 {
   home.packages = [ pkgs.tmux ];
+
+  # `nh home switch -c wsl` rebuilds from the checkout with a package diff; -c
+  # because the output is named for the host, not the user.
+  programs.nh = {
+    enable = true;
+    flake = "${config.home.homeDirectory}/code/WiseOS";
+  };
 
   systemd.user.services.claude-lead = {
     Unit.Description = "Always-on Claude Code lead session in tmux";
