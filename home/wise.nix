@@ -243,8 +243,13 @@ in
   # home.file link, which resolves via the read-only store, so this one link
   # points straight at the checkout.
   home.activation.claudeSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-    run mkdir -p "$HOME/.claude"
-    run ln -sfn "${checkout}/claude/settings.json" "$HOME/.claude/settings.json"
+    target="$HOME/.claude/settings.json"
+    if [ -e "$target" ] && [ ! -L "$target" ]; then
+      warnEcho "$target is a regular file, not linked; move it aside and re-run activation"
+    else
+      run mkdir -p "$HOME/.claude"
+      run ln -sfn "${checkout}/claude/settings.json" "$target"
+    fi
   '';
 
   # silence the news alerts that pop up when rebuilding
