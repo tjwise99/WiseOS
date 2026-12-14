@@ -21,7 +21,8 @@ would refuse to start the installed system. In the firmware setup (F1 at power-o
 the keyring, `~/dotfiles` and its unsynced `local/`, `~/code`, browser and Claude state, and the age
 key at `~/.config/sops/age/keys.txt`. What [`scripts/home-copy.exclude`](../scripts/home-copy.exclude)
 names is left behind — caches, toolchains, and each project's `.venv` and `node_modules` — and is
-rebuilt at first boot.
+rebuilt at first boot. For a machine that is not replacing this one, `--no-home` copies nothing: it
+starts from an empty home, with none of the above.
 
 **Your wifi comes across too.** iwd's saved networks in `/var/lib/iwd` travel with the install
 (read with `sudo` on the existing machine), never through this repo.
@@ -89,6 +90,7 @@ and disk, and erases nothing until you type the host's name. Then, each step rep
 3. **Check** that `wise` and `root` got their password hash. root shares wise's password.
 4. **Copy your home** into `/mnt/home/wise` with rsync, less `scripts/home-copy.exclude`. The files
    keep uid 1000 and gid 100, which are `wise` and `users` on the new system, so nothing needs `chown`.
+   `--no-home` skips this step.
 5. **Reboot**, when you say so.
 
 The home goes last, so if the copy stops, the system is already installed: the script prints the
@@ -110,6 +112,10 @@ The wifi networks this laptop knew are already saved, so the network comes up by
 Home Manager's activation finds `~/dotfiles` in the copied home, so it clones nothing, and has
 already linked the configs into it. Everything else that lives in your home — SSH keys,
 the GitHub login (the keyring unlocks with the same password), the `sops` key — already works.
+
+After `--no-home`, activation clones `~/dotfiles` over HTTPS instead, and the home holds nothing
+else: no SSH key, GitHub login or `sops` key until you add them. The system's own copy of the age
+key is in `/var/lib/sops-nix`, so the password decrypts at boot either way.
 
 **Rebuild what the copy left out.** The global runtimes come from Nix, so only what each tool
 fetches for itself is missing: Neovim's language servers, then each project's own pins and
@@ -160,4 +166,5 @@ instead of the `curl` above, and checks: the generated hardware file has no file
 the lint check; the home landed without `.cache` and owned `1000:100`; the age key and wifi networks
 are in place. It then boots the installed disk — the copy adds an sshd for the test — and checks
 the system reached `running`, Home Manager activated over the copied home's stale links, and
-`/home` is the home partition, and leaves a screenshot.
+`/home` is the home partition, and leaves a screenshot. `NO_HOME=1` runs it with `--no-home` instead,
+and checks nothing was copied and first activation cloned dotfiles into the empty home.

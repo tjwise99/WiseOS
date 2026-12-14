@@ -13,6 +13,8 @@
 #
 # usage: tests/install-host-vm.sh <installer.iso> [host]
 # KEEP=1 leaves the VM running and the work directory in place.
+# NO_HOME=1 installs with --no-home: nothing is copied, and first activation
+# starts from an empty home.
 set -euo pipefail
 
 iso=$(realpath "$1")
@@ -88,21 +90,28 @@ git -C "$work/repo" add "hosts/$host/test-access.nix"
 echo "waiting for the installer's sshd"
 wait_for root
 
-(cd "$work/repo" && nix run .#install-host -- "$host" root@127.0.0.1 --port "$port" --home "$work/home" --yes)
+if [ -n "${NO_HOME:-}" ]; then home_args=(--no-home); else home_args=(--home "$work/home"); fi
+(cd "$work/repo" && nix run .#install-host -- "$host" root@127.0.0.1 --port "$port" "${home_args[@]}" --yes)
 
 hwfile="$work/repo/hosts/$host/hardware-configuration.nix"
 if grep -q -e fileSystems -e by-uuid -e swapDevices "$hwfile"; then fail "the hardware file carries filesystems"; fi
 (cd "$work/repo" && nix build --no-link .#checks.x86_64-linux.lint) || fail "the generated hardware file fails the lint check"
 pass "hardware file generated without filesystems, lint clean"
 
-[ "$(vm root cat /mnt/home/wise/.config/test/kept)" = kept ] || fail "home file missing"
-if vm root test -e /mnt/home/wise/.cache/dropped; then fail ".cache was copied"; fi
-[ "$(vm root stat -c %u:%g /mnt/home/wise)" = 1000:100 ] || fail "home not owned 1000:100"
+if [ -n "${NO_HOME:-}" ]; then
+    if vm root test -e /mnt/home/wise/.config; then fail "--no-home copied a home"; fi
+    pass "no home copied"
+else
+    [ "$(vm root cat /mnt/home/wise/.config/test/kept)" = kept ] || fail "home file missing"
+    if vm root test -e /mnt/home/wise/.cache/dropped; then fail ".cache was copied"; fi
+    [ "$(vm root stat -c %u:%g /mnt/home/wise)" = 1000:100 ] || fail "home not owned 1000:100"
+    pass "home copied without .cache, owned 1000:100"
+fi
 [ "$(vm root stat -c %a:%U /mnt/var/lib/sops-nix/key.txt)" = 600:root ] || fail "age key not root 600"
 want=$(sudo ${SUDO_ASKPASS:+-A} find /var/lib/iwd -maxdepth 1 -type f 2>/dev/null | wc -l)
 got=$(vm root "find /mnt/var/lib/iwd -maxdepth 1 -type f 2>/dev/null | wc -l")
 [ "$want" = "$got" ] || fail "wifi networks: $got on the target, $want here"
-pass "home copied without .cache, owned 1000:100; age key and $got wifi network(s) placed"
+pass "age key and $got wifi network(s) placed"
 
 vm root "nohup sh -c 'sleep 2; reboot' >/dev/null 2>&1 &"
 sleep 10
@@ -118,7 +127,11 @@ if [ "$state" != running ]; then
     fail "system is $state"
 fi
 [ "$(vm wise systemctl show home-manager-wise -p Result --value)" = success ] || fail "home-manager activation failed"
-[ "$(vm wise cat .config/test/kept)" = kept ] || fail "home file missing after boot"
+if [ -n "${NO_HOME:-}" ]; then
+    vm wise test -d dotfiles/.git || fail "first activation did not clone dotfiles into the empty home"
+else
+    [ "$(vm wise cat .config/test/kept)" = kept ] || fail "home file missing after boot"
+fi
 [ "$(vm wise findmnt -no LABEL /home)" = home ] || fail "/home is not the home partition"
 pass "booted $host: system running, home-manager activated, home mounted"
 
