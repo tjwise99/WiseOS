@@ -33,7 +33,8 @@ files the links point at. Nothing in `dotfiles` deploys, installs or checks anyt
 | `hosts/common.nix`     | The system every NixOS host shares                                 |
 | `hosts/secrets.yaml`   | The encrypted secrets every NixOS host decrypts                         |
 | `hosts/<host>/`        | One host: its hostname, quirks, hardware file and disko `disk.nix` |
-| `justfile`, `scripts/` | The checks, `just verify` — the one recipe CI runs — and `just install-host` |
+| `checks.nix`           | The flake checks `nix flake check` runs                            |
+| `justfile`, `scripts/` | `just verify` — the one recipe CI runs — the check scripts, and `just install-host` |
 | `tests/`               | Fixtures for the checks, and the install's end-to-end VM test      |
 
 ## The outputs
@@ -71,7 +72,10 @@ VM.
 
 ## Checks
 
-`just verify` — CI runs this one recipe, so the two cannot drift. `just --list` names each check.
+`just verify` — CI runs this one recipe, so the two cannot drift. It is `nix flake check -L`, whose
+checks are listed in `checks.nix`, then gitleaks, which stays outside them because a flake's source
+carries no git history to scan. One check rebuilds alone with
+`nix build -L .#checks.x86_64-linux.<name>`.
 
 Nothing builds. Every output is evaluated to a derivation path, which catches a misspelled option or
 a missing module in about a minute; the build itself is exercised by `nixos-rebuild build-vm` above.

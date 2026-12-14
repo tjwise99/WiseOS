@@ -18,7 +18,6 @@ set -euo pipefail
 iso=$(realpath "$1")
 host=${2:-wise-p14s}
 repo=$(git rev-parse --show-toplevel)
-pin=$(bash "$repo/scripts/nixpkgs-pin.sh")
 port=2224
 work=$(mktemp -d "${TMPDIR:-/tmp}/install-host-vm.XXXX")
 pubkey=$(cat "$HOME/.ssh/id_ed25519.pub")
@@ -50,8 +49,8 @@ wait_for() {
     fail "no SSH as $1 after 10 minutes"
 }
 
-ovmf=$(nix build --no-link --print-out-paths "$pin#OVMF.fd")
-qemu=$(nix build --no-link --print-out-paths "$pin#qemu_kvm")/bin/qemu-system-x86_64
+ovmf=$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#OVMF.fd)
+qemu=$(nix build --no-link --print-out-paths --inputs-from "$repo" nixpkgs#qemu_kvm)/bin/qemu-system-x86_64
 
 install -m 644 "$ovmf/FV/OVMF_VARS.fd" "$work/vars.fd"
 "${qemu%/*}/qemu-img" create -q -f qcow2 "$work/disk.qcow2" 160G
@@ -93,7 +92,7 @@ wait_for root
 
 hwfile="$work/repo/hosts/$host/hardware-configuration.nix"
 if grep -q -e fileSystems -e by-uuid -e swapDevices "$hwfile"; then fail "the hardware file carries filesystems"; fi
-(cd "$work/repo" && bash scripts/check-lint.sh >/dev/null) || fail "the generated hardware file fails check-lint"
+(cd "$work/repo" && nix build --no-link .#checks.x86_64-linux.lint) || fail "the generated hardware file fails the lint check"
 pass "hardware file generated without filesystems, lint clean"
 
 [ "$(vm root cat /mnt/home/wise/.config/test/kept)" = kept ] || fail "home file missing"
@@ -127,5 +126,5 @@ sleep 20
 shot="$work/booted.png"
 printf '%s\n' '{"execute":"qmp_capabilities"}' \
     "{\"execute\":\"screendump\",\"arguments\":{\"filename\":\"$shot\",\"format\":\"png\"}}" |
-    nix shell "$pin#socat" -c socat - UNIX-CONNECT:"$qmp" >/dev/null
+    nix shell --inputs-from "$repo" nixpkgs#socat -c socat - UNIX-CONNECT:"$qmp" >/dev/null
 echo "screenshot: $shot"
