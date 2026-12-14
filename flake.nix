@@ -140,8 +140,9 @@
     in
     {
       homeConfigurations = {
-        # The Ubuntu WSL box: home/wise.nix plus home/wsl.nix.
-        wsl = genericLinuxHome "tjwise";
+        # The Ubuntu WSL box: home/wise.nix plus home/wsl.nix. Named for the
+        # user, which is the configuration `nh home switch` looks for.
+        tjwise = genericLinuxHome "tjwise";
       };
 
       # The laptop, on the shared system (hosts/common.nix). The README's "What

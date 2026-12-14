@@ -1,6 +1,6 @@
 { config, lib, pkgs, ... }:
 
-# The WSL box only: nh's flake and the always-on Claude lead session. That host
+# The WSL box only: nh's settings and the always-on Claude lead session. That host
 # has no desktop session to start a terminal from, so a user unit starts one in
 # tmux at boot. Linger, which lets the user manager start at boot with no login,
 # needs root and stays a step of the bootstrap.
@@ -8,12 +8,14 @@
 {
   home.packages = [ pkgs.tmux ];
 
-  # nh home switch needs -c wsl: nh looks for homeConfigurations.<user>, and the
-  # output is named for the host.
   programs.nh = {
     enable = true;
     flake = "${config.home.homeDirectory}/code/WiseOS";
   };
+
+  # What `-b hm-backup` sets, so every switch moves a real file in a link's way
+  # aside; the NixOS hosts set the same extension in flake.nix.
+  home.sessionVariables.HOME_MANAGER_BACKUP_EXT = "hm-backup";
 
   systemd.user.services.claude-lead = {
     Unit.Description = "Always-on Claude Code lead session in tmux";
