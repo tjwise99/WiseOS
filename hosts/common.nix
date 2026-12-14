@@ -198,6 +198,15 @@ in
   # hand with powerprofilesctl or the bar; an active session needs no password.
   services.power-profiles-daemon.enable = true;
 
+  # Battery and AC state on D-Bus, read by poweralertd for the session's power
+  # notifications. Low and critical are the levels it warns at; at the action
+  # level (2%) UPower hybrid-sleeps the machine.
+  services.upower = {
+    enable = true;
+    percentageLow = 20;
+    percentageCritical = 10;
+  };
+
   # Firmware updates from the vendor through LVFS (`fwupdmgr update`), which
   # covers ThinkPad BIOS and embedded-controller releases without Windows.
   services.fwupd.enable = true;
