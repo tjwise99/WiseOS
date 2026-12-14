@@ -1,10 +1,9 @@
 default:
     @just --list
 
-[doc('Everything CI runs: every flake check, then gitleaks over the tree and its history')]
-verify:
+[doc('Everything CI runs: gitleaks over the tree and its history, then every flake check')]
+verify: check-secrets
     nix flake check -L
-    just check-secrets
 
 [group('checks')]
 [doc('Nothing machine-identifying is committed. Run it for the list — it prints what it enforced')]

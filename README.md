@@ -72,9 +72,9 @@ VM.
 
 ## Checks
 
-`just verify` — CI runs this one recipe, so the two cannot drift. It is `nix flake check -L`, whose
-checks are listed in `checks.nix`, then gitleaks, which stays outside them because a flake's source
-carries no git history to scan. One check rebuilds alone with
+`just verify` — CI runs this one recipe, so the two cannot drift. It is gitleaks, then
+`nix flake check -L`, whose checks are listed in `checks.nix`; gitleaks stays outside them because
+a flake's source carries no git history to scan. One check rebuilds alone with
 `nix build -L .#checks.x86_64-linux.<name>`.
 
 Nothing builds. Every output is evaluated to a derivation path, which catches a misspelled option or
