@@ -107,7 +107,8 @@ else
     pass "home copied without .cache, owned 1000:100"
 fi
 [ "$(vm root stat -c %a:%U /mnt/var/lib/sops-nix/key.txt)" = 600:root ] || fail "age key not root 600"
-want=$(sudo ${SUDO_ASKPASS:+-A} find /var/lib/iwd -maxdepth 1 -type f 2>/dev/null | wc -l)
+# sudo writes PAM's fingerprint prompts to stdout, so the count is the last line.
+want=$(sudo ${SUDO_ASKPASS:+-A} sh -c 'find /var/lib/iwd -maxdepth 1 -type f 2>/dev/null | wc -l' | tail -n 1)
 got=$(vm root "find /mnt/var/lib/iwd -maxdepth 1 -type f 2>/dev/null | wc -l")
 [ "$want" = "$got" ] || fail "wifi networks: $got on the target, $want here"
 pass "age key and $got wifi network(s) placed"
