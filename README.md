@@ -29,7 +29,7 @@ files the links point at. Nothing in `dotfiles` deploys, installs or checks anyt
 | `home/wise.nix`        | What every machine gets: packages, runtimes, the shared links, gh-dash, ccstatusline, zsh plugins, the sync timer, the first-run clone of `~/dotfiles` |
 | `home/graphical-session.nix` | The desktop's packages, links and session services for a machine with a screen |
 | `home/wsl.nix`         | The WSL box's always-on Claude lead session                        |
-| `home/gh-dash.patch`   | The `is:blocked` filter and switcher change applied to nixpkgs' gh-dash |
+| `home/gh-dash.patch`   | The `is:blocked` filter, milestone column and switcher change applied to nixpkgs' gh-dash |
 | `hosts/common.nix`     | The system every NixOS host shares                                 |
 | `hosts/secrets.yaml`   | The encrypted secrets every NixOS host decrypts                         |
 | `hosts/<host>/`        | One host: its hostname, quirks, hardware file and disko `disk.nix` |
