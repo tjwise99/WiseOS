@@ -186,6 +186,25 @@ in
   services.pipewire.extraConfig.pipewire."10-no-x11-bell"."context.properties"."module.x11.bell" =
     false;
 
+  # AirPods offer Apple's AAC-ELD call codec (HFP codec 256), which stock PipeWire
+  # does not support, so with the mic open it falls back to mSBC. The patch is
+  # rebased per minor release: another minor release builds stock with a warning,
+  # and a 1.6.x release it no longer applies to fails the build. WirePlumber hosts
+  # the Bluetooth plugins, so it is built against the patched PipeWire too.
+  services.pipewire.package =
+    let
+      series = "1.6";
+    in
+    if lib.versions.majorMinor pkgs.pipewire.version == series then
+      pkgs.pipewire.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./pipewire-aac-eld-hfp.patch ];
+      })
+    else
+      lib.warn "pipewire-aac-eld-hfp.patch is rebased onto PipeWire ${series}, not ${pkgs.pipewire.version}; AirPods calls fall back to mSBC" pkgs.pipewire;
+  services.pipewire.wireplumber.package = pkgs.wireplumber.override {
+    pipewire = config.services.pipewire.package;
+  };
+
   # Powered at boot so a trusted device reconnects without anyone opening
   # bluetui.
   hardware.bluetooth = {
