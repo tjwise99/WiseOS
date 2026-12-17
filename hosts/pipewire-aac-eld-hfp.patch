@@ -1,0 +1,684 @@
+bluez5: AAC-ELD HFP codec 256 used by Apple AirPods
+
+MR 2396 (pipewire/pipewire, closed unmerged), rebased onto 1.6.6. Local
+changes: the rate is a plain SPA_POD_Int, as in the other 1.6 HFP codecs,
+since 1.6's SPA_POD_CHOICE_ENUM_Int needs a default and alternatives; the
+bitrate is 54 kbps instead of 60.
+
+Source: https://gitlab.freedesktop.org/pvir/pipewire/-/commit/3a9f78ece5fd6fdd9d4cc1d6b0ea60543948d23d
+---
+diff --git a/spa/include/spa/param/bluetooth/audio.h b/spa/include/spa/param/bluetooth/audio.h
+index 34b45e2..0ce44ab 100644
+--- a/spa/include/spa/param/bluetooth/audio.h
++++ b/spa/include/spa/param/bluetooth/audio.h
+@@ -42,6 +42,7 @@ enum spa_bluetooth_audio_codec {
+ 	SPA_BLUETOOTH_AUDIO_CODEC_MSBC,
+ 	SPA_BLUETOOTH_AUDIO_CODEC_LC3_SWB,
+ 	SPA_BLUETOOTH_AUDIO_CODEC_LC3_A127,
++	SPA_BLUETOOTH_AUDIO_CODEC_AAC_A256,
+ 
+ 	/* BAP */
+ 	SPA_BLUETOOTH_AUDIO_CODEC_LC3 = 0x200,
+diff --git a/spa/include/spa/param/bluetooth/type-info.h b/spa/include/spa/param/bluetooth/type-info.h
+index 7bf1da5..7ef1ff6 100644
+--- a/spa/include/spa/param/bluetooth/type-info.h
++++ b/spa/include/spa/param/bluetooth/type-info.h
+@@ -45,6 +45,7 @@ static const struct spa_type_info spa_type_bluetooth_audio_codec[] = {
+ 	{ SPA_BLUETOOTH_AUDIO_CODEC_MSBC, SPA_TYPE_Int, SPA_TYPE_INFO_BLUETOOTH_AUDIO_CODEC_BASE "msbc", NULL },
+ 	{ SPA_BLUETOOTH_AUDIO_CODEC_LC3_SWB, SPA_TYPE_Int, SPA_TYPE_INFO_BLUETOOTH_AUDIO_CODEC_BASE "lc3_swb", NULL },
+ 	{ SPA_BLUETOOTH_AUDIO_CODEC_LC3_A127, SPA_TYPE_Int, SPA_TYPE_INFO_BLUETOOTH_AUDIO_CODEC_BASE "lc3_a127", NULL },
++	{ SPA_BLUETOOTH_AUDIO_CODEC_AAC_A256, SPA_TYPE_Int, SPA_TYPE_INFO_BLUETOOTH_AUDIO_CODEC_BASE "aac_a256", NULL },
+ 
+ 	{ SPA_BLUETOOTH_AUDIO_CODEC_LC3, SPA_TYPE_Int, SPA_TYPE_INFO_BLUETOOTH_AUDIO_CODEC_BASE "lc3", NULL },
+ 
+diff --git a/spa/plugins/bluez5/aac-bits.h b/spa/plugins/bluez5/aac-bits.h
+new file mode 100644
+index 0000000..4e1cef1
+--- /dev/null
++++ b/spa/plugins/bluez5/aac-bits.h
+@@ -0,0 +1,160 @@
++/* Spa AAC bits */
++/* SPDX-FileCopyrightText: Copyright © 2025 Pauli Virtanen */
++/* SPDX-License-Identifier: MIT */
++
++#ifndef SPA_BLUEZ5_AAC_BITS_H
++#define SPA_BLUEZ5_AAC_BITS_H
++
++#include <spa/utils/defs.h>
++
++struct bits_out {
++	uint8_t *buf;
++	size_t size;
++	size_t pos;
++};
++
++#define BITS_OUT_INIT(buf, size)	((struct bits_out) { (buf), (size), 0 })
++
++static inline void bits_push(struct bits_out *b, uint8_t nbits, uint8_t value)
++{
++	size_t pos = b->pos;
++
++	/* Maximally simple, doesn't need to be fast... */
++
++	spa_assert(nbits <= 8);
++
++	value = ((uint16_t)value) << (8 - nbits);
++	b->pos += nbits;
++
++	while (nbits) {
++		size_t n = pos / 8;
++		size_t bit = pos % 8;
++
++		if (n >= b->size)
++			break;
++
++		if (bit == 0)
++			b->buf[n] = 0;
++		if (value & 0x80)
++			b->buf[n] |= 1 << (7 - bit);
++
++		pos++;
++		nbits--;
++		value = ((uint16_t)value) << 1;
++	}
++}
++
++enum aac_aot_type {
++	AAC_AOT_AAC_LC = 2,
++	AAC_AOT_ER_AAC_ELD = 39,
++};
++
++static inline int aac_frequency_index(int frequency)
++{
++	switch (frequency) {
++	case 96000: return  0x0;
++	case 88200: return  0x1;
++	case 64000: return  0x2;
++	case 48000: return  0x3;
++	case 44100: return  0x4;
++	case 32000: return  0x5;
++	case 24000: return  0x6;
++	case 22050: return  0x7;
++	case 16000: return  0x8;
++	case 12000: return  0x9;
++	case 11025: return  0xa;
++	case 8000: return  0xb;
++	case 7350: return  0xc;
++	default:
++		spa_assert_not_reached();
++		return -1;
++	}
++}
++
++static inline int aac_channel_index(int channels)
++{
++	switch (channels) {
++	case 1: return 0x1;
++	case 2: return 0x2;
++	default:
++		spa_assert_not_reached();
++		return -1;
++	}
++}
++
++/** Write AudioSpecificConfig to given buffer */
++static inline int aac_make_asc(void *buf, size_t buf_size, enum aac_aot_type aot,
++		int frequency, int downscale_frequency, int channels)
++{
++	int freq, down_freq, chan;
++	struct bits_out b = BITS_OUT_INIT(buf, buf_size);
++
++	if ((freq = aac_frequency_index(frequency)) < 0)
++		return -1;
++	if ((down_freq = aac_frequency_index(downscale_frequency)) < 0)
++		return -1;
++	if ((chan = aac_channel_index(channels)) < 0)
++		return -1;
++
++	switch (aot) {
++	case AAC_AOT_AAC_LC:
++	case AAC_AOT_ER_AAC_ELD:
++		break;
++	default:
++		spa_assert_not_reached();
++		return -EINVAL;
++	}
++
++	if (aot <= 31) {
++		bits_push(&b, 5, aot);
++	} else {
++		bits_push(&b, 5, 31);
++		bits_push(&b, 6, aot - 32);
++	}
++
++	bits_push(&b, 4, freq);	/* frequency index */
++	bits_push(&b, 4, chan);	/* channel configuration */
++
++	switch (aot) {
++	case AAC_AOT_AAC_LC:
++		/* GASpecificConfig */
++		bits_push(&b, 1, 0x0);	/* frame length flag (1024 length) */
++		bits_push(&b, 1, 0x0);	/* depends on core coder */
++		bits_push(&b, 1, 0x0);	/* extension flag */
++		break;
++	case AAC_AOT_ER_AAC_ELD:
++		/* ELDSpecificConfig */
++		bits_push(&b, 1, 0x1);	/* frame length flag (480 length) */
++		bits_push(&b, 1, 0x0);	/* SectionDataResilience? */
++		bits_push(&b, 1, 0x0);	/* ScalefactorDataResilience? */
++		bits_push(&b, 1, 0x0);	/* SpectralDataResilience? */
++		bits_push(&b, 1, 0x0);	/* SBR: no */
++
++		if (freq != down_freq) {
++			bits_push(&b, 4, 0x3);  /* ELDEXT_DOWNSCALEINFO */
++			bits_push(&b, 4, 0x1);
++			bits_push(&b, 4, down_freq);
++			bits_push(&b, 4, 0x0);
++		}
++
++                bits_push(&b, 4, 0x0);  /* ELDEXT_TERM */
++
++		/* epConfig */
++		bits_push(&b, 2, 0x0);
++		break;
++	}
++
++	/* byte align */
++	if (b.pos % 8)
++		bits_push(&b, 8 - (b.pos % 8), 0x0);
++	spa_assert(b.pos % 8 == 0);
++
++	if (b.pos / 8 >= buf_size) {
++		spa_assert_not_reached();
++		return -EINVAL;
++	}
++
++	return b.pos / 8;
++}
++
++#endif
+diff --git a/spa/plugins/bluez5/codec-loader.c b/spa/plugins/bluez5/codec-loader.c
+index 68e6af7..a795f82 100644
+--- a/spa/plugins/bluez5/codec-loader.c
++++ b/spa/plugins/bluez5/codec-loader.c
+@@ -52,6 +52,7 @@ static int codec_order(const struct media_codec *c)
+ 		SPA_BLUETOOTH_AUDIO_CODEC_OPUS_05_PRO,
+ 		SPA_BLUETOOTH_AUDIO_CODEC_AAC_ELD,
+ 		SPA_BLUETOOTH_AUDIO_CODEC_G722,
++		SPA_BLUETOOTH_AUDIO_CODEC_AAC_A256,
+ 		SPA_BLUETOOTH_AUDIO_CODEC_LC3_SWB,
+ 		SPA_BLUETOOTH_AUDIO_CODEC_LC3_A127,
+ 		SPA_BLUETOOTH_AUDIO_CODEC_MSBC,
+@@ -194,6 +195,7 @@ const struct media_codec * const *load_media_codecs(struct spa_plugin_loader *lo
+ 		MEDIA_CODEC_FACTORY_LIB("hfp-msbc"),
+ 		MEDIA_CODEC_FACTORY_LIB("hfp-lc3-swb"),
+ 		MEDIA_CODEC_FACTORY_LIB("hfp-lc3-a127"),
++		MEDIA_CODEC_FACTORY_LIB("hfp-aac-a256"),
+ #undef MEDIA_CODEC_FACTORY_LIB
+ 	};
+ 
+diff --git a/spa/plugins/bluez5/hfp-codec-aac-a256.c b/spa/plugins/bluez5/hfp-codec-aac-a256.c
+new file mode 100644
+index 0000000..70c8954
+--- /dev/null
++++ b/spa/plugins/bluez5/hfp-codec-aac-a256.c
+@@ -0,0 +1,418 @@
++/* Spa HFP AAC-ELD-32kHz (Apple) Codec */
++/* SPDX-FileCopyrightText: Copyright © 2025 Pauli Virtanen */
++/* SPDX-License-Identifier: MIT */
++
++#include <unistd.h>
++#include <string.h>
++#include <stddef.h>
++#include <errno.h>
++
++#include <spa/debug/types.h>
++#include <spa/param/audio/type-info.h>
++#include <spa/param/audio/raw.h>
++#include <spa/utils/string.h>
++#include <spa/utils/dict.h>
++#include <spa/utils/endian.h>
++#include <spa/param/audio/format.h>
++#include <spa/param/audio/format-utils.h>
++#include <spa/utils/cleanup.h>
++
++#include <fdk-aac/aacenc_lib.h>
++#include <fdk-aac/aacdecoder_lib.h>
++
++#include "media-codecs.h"
++#include "hfp-h2.h"
++#include "aac-bits.h"
++
++#define AAC_A256_BLOCK_SIZE		960	/* 7.5 ms @ 64 kHz @ S16 */
++
++static struct spa_log *log_;
++
++struct impl {
++	HANDLE_AACENCODER enc;
++	HANDLE_AACDECODER dec;
++
++	int prev_hwseq;
++	uint16_t seq;
++	int in_size;
++
++	uint32_t enc_delay;
++	uint32_t dec_delay;
++};
++
++static bool eld_supported(void)
++{
++	static bool supported = false, checked = false;
++	HANDLE_AACENCODER aacenc = NULL;
++
++	if (checked)
++		return supported;
++
++	if (aacEncOpen(&aacenc, 0, 2) != AACENC_OK)
++		goto done;
++	if (aacEncoder_SetParam(aacenc, AACENC_AOT, AOT_ER_AAC_ELD) != AACENC_OK)
++		goto done;
++	if (aacEncoder_SetParam(aacenc,  AACENC_SBR_MODE, 0) != AACENC_OK)
++		goto done;
++
++	supported = true;
++
++done:
++	if (aacenc)
++		aacEncClose(&aacenc);
++	checked = true;
++	spa_log_debug(log_, "FDK-AAC AAC-ELD support:%d", (int)supported);
++	return supported;
++}
++
++static int codec_validate_config(const struct media_codec *codec, uint32_t flags,
++			const void *caps, size_t caps_size,
++			struct spa_audio_info *info)
++{
++	spa_assert(caps == NULL && caps_size == 0);
++
++	if (!eld_supported())
++		return -ENOTSUP;
++
++	spa_zero(*info);
++	info->media_type = SPA_MEDIA_TYPE_audio;
++	info->media_subtype = SPA_MEDIA_SUBTYPE_raw;
++	info->info.raw.format = SPA_AUDIO_FORMAT_S16;
++	info->info.raw.rate = 64000;
++	info->info.raw.channels = 1;
++	info->info.raw.position[0] = SPA_AUDIO_CHANNEL_MONO;
++	return 0;
++}
++
++static int codec_enum_config(const struct media_codec *codec, uint32_t flags,
++		const void *caps, size_t caps_size, uint32_t id, uint32_t idx,
++		struct spa_pod_builder *b, struct spa_pod **param)
++{
++	struct spa_pod_frame f[1];
++	struct spa_audio_info info;
++	int res;
++
++	spa_assert(caps == NULL && caps_size == 0);
++
++	if (idx > 0)
++		return 0;
++
++	res = codec_validate_config(codec, flags, NULL, 0, &info);
++	if (res < 0)
++		return res;
++
++	spa_pod_builder_push_object(b, &f[0], SPA_TYPE_OBJECT_Format, id);
++	spa_pod_builder_add(b,
++			SPA_FORMAT_mediaType,      SPA_POD_Id(info.media_type),
++			SPA_FORMAT_mediaSubtype,   SPA_POD_Id(info.media_subtype),
++			SPA_FORMAT_AUDIO_format,   SPA_POD_Id(info.info.raw.format),
++			SPA_FORMAT_AUDIO_rate,     SPA_POD_Int(info.info.raw.rate),
++			SPA_FORMAT_AUDIO_channels, SPA_POD_Int(info.info.raw.channels),
++			SPA_FORMAT_AUDIO_position, SPA_POD_Array(sizeof(uint32_t),
++					SPA_TYPE_Id, info.info.raw.channels,
++					info.info.raw.position),
++			0);
++
++	*param = spa_pod_builder_pop(b, &f[0]);
++	return *param == NULL ? -EIO : 1;
++}
++
++static void *codec_init(const struct media_codec *codec, uint32_t flags,
++		void *config, size_t config_len, const struct spa_audio_info *info,
++		void *props, size_t mtu)
++{
++	struct impl *this = NULL;
++	uint8_t asc_buf[8];
++	UCHAR *asc[1] = { (void *)asc_buf };
++	UINT asc_len[1];
++	int res;
++	int bitrate;
++
++	spa_assert(config == NULL && config_len == 0 && props == NULL);
++
++	this = calloc(1, sizeof(*this));
++	if (!this)
++		goto fail;
++
++	/*
++	 * Decoder
++	 */
++
++	this->dec = aacDecoder_Open(TT_MP4_RAW, 1);
++	if (!this->dec)
++		goto fail;
++	res = aacDecoder_SetParam(this->dec, AAC_PCM_MIN_OUTPUT_CHANNELS, 1);
++	if (res != AAC_DEC_OK)
++		goto fail;
++	res = aacDecoder_SetParam(this->dec, AAC_PCM_MAX_OUTPUT_CHANNELS, 1);
++	if (res != AAC_DEC_OK)
++		goto fail;
++	res = aac_make_asc(asc_buf, sizeof(asc_buf), AAC_AOT_ER_AAC_ELD, 64000, 64000, 1);
++	if (res < 0)
++		goto fail;
++	asc_len[0] = res;
++	res = aacDecoder_ConfigRaw(this->dec, asc, asc_len);
++	if (res != AAC_DEC_OK)
++		goto fail;
++
++	/*
++	 * Encoder
++	 */
++	/* AirPods Pro stutter at 60 kbps; 54 kbps plays cleanly. Nominal max is 8*58/7.5e-3 = 61866. */
++	bitrate = 54000;
++
++	res = aacEncOpen(&this->enc, 0, 2);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_AOT, AOT_ER_AAC_ELD);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc,  AACENC_SBR_MODE, 0);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_SAMPLERATE, 64000);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_CHANNELMODE, 1);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_GRANULE_LENGTH, 480);  /* 480/64000 = 7.5 ms */
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_TRANSMUX, TT_MP4_RAW);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_BITRATE, bitrate);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_PEAK_BITRATE, bitrate);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncoder_SetParam(this->enc, AACENC_AFTERBURNER, 1);
++	if (res != AACENC_OK)
++		goto fail;
++	res = aacEncEncode(this->enc, NULL, NULL, NULL, NULL);
++	if (res != AACENC_OK)
++		goto fail;
++
++	AACENC_InfoStruct enc_info = {};
++	res = aacEncInfo(this->enc, &enc_info);
++	if (res != AACENC_OK)
++		goto fail;
++
++	this->enc_delay = enc_info.nDelay;
++
++	if (enc_info.frameLength != AAC_A256_BLOCK_SIZE / 2) {
++		spa_log_error(log_, "Invalid FDK-AAC block size %d != %d",
++				enc_info.frameLength, AAC_A256_BLOCK_SIZE / 2);
++		goto fail;
++	}
++
++	this->prev_hwseq = -1;
++	return this;
++
++fail:
++	if (this && this->enc)
++		aacEncClose(&this->enc);
++	if (this && this->dec)
++		aacDecoder_Close(this->dec);
++	free(this);
++	errno = -EINVAL;
++	return NULL;
++}
++
++static void codec_deinit(void *data)
++{
++	struct impl *this = data;
++
++	if (this->enc)
++		aacEncClose(&this->enc);
++	if (this->dec)
++		aacDecoder_Close(this->dec);
++	free(this);
++}
++
++static int codec_get_block_size(void *data)
++{
++	return AAC_A256_BLOCK_SIZE;
++}
++
++static int codec_start_encode (void *data, void *dst, size_t dst_size,
++		uint16_t seqnum, uint32_t timestamp)
++{
++	struct impl *this = data;
++
++	this->seq = seqnum;
++	return 0;
++}
++
++static int codec_encode(void *data,
++		const void *src, size_t src_size,
++		void *dst, size_t dst_size,
++		size_t *dst_out, int *need_flush)
++{
++	struct impl *this = data;
++	uint8_t *buf = dst;
++	int res;
++
++	if (src_size < AAC_A256_BLOCK_SIZE)
++		return -EINVAL;
++	if (dst_size < H2_PACKET_SIZE)
++		return -EINVAL;
++
++	memset(buf, 0, H2_PACKET_SIZE);
++
++	buf[0] = this->seq;
++	this->seq++;
++
++	void *in_bufs[] = {(void *) src};
++	int in_buf_ids[] = {IN_AUDIO_DATA};
++	int in_buf_sizes[] = {AAC_A256_BLOCK_SIZE};
++	int in_buf_el_sizes[] = {2};
++	AACENC_BufDesc in_buf_desc = {
++		.numBufs = 1,
++		.bufs = in_bufs,
++		.bufferIdentifiers = in_buf_ids,
++		.bufSizes = in_buf_sizes,
++		.bufElSizes = in_buf_el_sizes,
++	};
++	AACENC_InArgs in_args = {
++		.numInSamples = src_size / 2,
++	};
++
++	void *out_bufs[] = {SPA_PTROFF(buf, 2, void)};
++	int out_buf_ids[] = {OUT_BITSTREAM_DATA};
++	int out_buf_sizes[] = {H2_PACKET_SIZE - 2};
++	int out_buf_el_sizes[] = {2};
++	AACENC_BufDesc out_buf_desc = {
++		.numBufs = 1,
++		.bufs = out_bufs,
++		.bufferIdentifiers = out_buf_ids,
++		.bufSizes = out_buf_sizes,
++		.bufElSizes = out_buf_el_sizes,
++	};
++	AACENC_OutArgs out_args = {};
++
++	res = aacEncEncode(this->enc, &in_buf_desc, &out_buf_desc, &in_args, &out_args);
++	if (res != AACENC_OK)
++		return -EINVAL;
++
++	buf[1] = out_args.numOutBytes;
++
++	*dst_out = H2_PACKET_SIZE;
++	*need_flush = NEED_FLUSH_ALL;
++	return AAC_A256_BLOCK_SIZE;
++}
++
++static int codec_start_decode (void *data,
++		const void *src, size_t src_size, uint16_t *seqnum, uint32_t *timestamp)
++{
++	struct impl *this = data;
++	const uint8_t *buf = src;
++
++	if (src_size < H2_PACKET_SIZE)
++		return -EINVAL;
++	if (buf[1] > H2_PACKET_SIZE - 2)
++		goto fail;
++
++	if (this->prev_hwseq >= 0)
++		this->seq += (uint8_t)(buf[0] - this->prev_hwseq);
++	this->prev_hwseq = buf[0];
++	this->in_size = buf[1];
++
++	if (seqnum)
++		*seqnum = this->seq;
++	if (timestamp)
++		*timestamp = 0;
++
++	return 2;
++
++fail:
++	this->prev_hwseq = -1;
++	return -EINVAL;
++}
++
++static int codec_decode(void *data,
++		const void *src, size_t src_size,
++		void *dst, size_t dst_size,
++		size_t *dst_out)
++{
++	struct impl *this = data;
++	int res;
++
++	*dst_out = 0;
++
++	if (src_size < H2_PACKET_SIZE - 2)
++		return -EINVAL;
++	if (dst_size < AAC_A256_BLOCK_SIZE)
++		return -EINVAL;
++
++	UCHAR *datas[1] = {(void *)src};
++	UINT data_size = this->in_size;
++	UINT bytes_valid = data_size;
++	CStreamInfo *aacinf;
++
++	res = aacDecoder_Fill(this->dec, datas, &data_size, &bytes_valid);
++	if (res != AAC_DEC_OK)
++		goto fail;
++
++	res = aacDecoder_DecodeFrame(this->dec, dst, dst_size / 2, 0);
++	if (res != AAC_DEC_OK)
++		goto fail;
++
++	aacinf = aacDecoder_GetStreamInfo(this->dec);
++	if (!aacinf)
++		goto fail;
++
++	*dst_out = aacinf->frameSize * 2;
++	return H2_PACKET_SIZE - 2;
++
++fail:
++	this->prev_hwseq = -1;
++	return -EINVAL;
++}
++
++static void codec_get_delay(void *data, uint32_t *encoder, uint32_t *decoder)
++{
++	struct impl *this = data;
++
++	if (encoder)
++		*encoder = this->enc_delay;
++
++	if (decoder) {
++		CStreamInfo *info = aacDecoder_GetStreamInfo(this->dec);
++		if (info)
++			this->dec_delay = info->outputDelay;
++		*decoder = this->dec_delay;
++	}
++}
++
++static void codec_set_log(struct spa_log *global_log)
++{
++	log_ = global_log;
++	spa_log_topic_init(log_, &codec_plugin_log_topic);
++}
++
++static const struct media_codec hfp_codec_aac_a256 = {
++	.id = SPA_BLUETOOTH_AUDIO_CODEC_AAC_A256,
++	.kind = MEDIA_CODEC_HFP,
++	.codec_id = 256,
++	.enum_config = codec_enum_config,
++	.validate_config = codec_validate_config,
++	.init = codec_init,
++	.deinit = codec_deinit,
++	.get_block_size = codec_get_block_size,
++	.start_encode = codec_start_encode,
++	.encode = codec_encode,
++	.set_log = codec_set_log,
++	.start_decode = codec_start_decode,
++	.decode = codec_decode,
++	.get_delay = codec_get_delay,
++	.name = "aac_a256",
++	.description = "AAC-64kHz",
++};
++
++MEDIA_CODEC_EXPORT_DEF(
++	"hfp-aac-a256",
++	&hfp_codec_aac_a256
++);
+diff --git a/spa/plugins/bluez5/media-codecs.h b/spa/plugins/bluez5/media-codecs.h
+index 76bd005..c70ec79 100644
+--- a/spa/plugins/bluez5/media-codecs.h
++++ b/spa/plugins/bluez5/media-codecs.h
+@@ -27,7 +27,7 @@
+ 
+ #define SPA_TYPE_INTERFACE_Bluez5CodecMedia	SPA_TYPE_INFO_INTERFACE_BASE "Bluez5:Codec:Media:Private"
+ 
+-#define SPA_VERSION_BLUEZ5_CODEC_MEDIA		16
++#define SPA_VERSION_BLUEZ5_CODEC_MEDIA		17
+ 
+ struct spa_bluez5_codec_a2dp {
+ 	struct spa_interface iface;
+@@ -77,7 +77,7 @@ struct media_codec {
+ 	enum spa_bluetooth_audio_codec id;
+ 	enum media_codec_kind kind;
+ 
+-	uint8_t codec_id;
++	unsigned int codec_id;
+ 	a2dp_vendor_codec_t vendor;
+ 
+ 	const char *name;
+diff --git a/spa/plugins/bluez5/meson.build b/spa/plugins/bluez5/meson.build
+index 01c5f3a..856031b 100644
+--- a/spa/plugins/bluez5/meson.build
++++ b/spa/plugins/bluez5/meson.build
+@@ -122,6 +122,14 @@ if fdk_aac_dep.found()
+     dependencies : [ spa_dep, fdk_aac_dep ],
+     install : true,
+     install_dir : spa_plugindir / 'bluez5')
++
++  bluez_codec_hfp_aac_a256 = shared_library('spa-codec-bluez5-hfp-aac-a256',
++    [ 'hfp-codec-aac-a256.c', 'media-codecs.c' ],
++    include_directories : [ configinc ],
++    c_args : codec_args,
++    dependencies : [ spa_dep, fdk_aac_dep ],
++    install : true,
++    install_dir : spa_plugindir / 'bluez5')
+ endif
+ 
+ if aptx_dep.found()
