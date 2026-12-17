@@ -25,6 +25,22 @@ let
   };
   onSway = inSession "sway-session.target";
   onGraphical = inSession "graphical-session.target";
+
+  # AirPods send their battery only over Apple's AAP protocol, never over HFP,
+  # so BlueZ and UPower see none. This daemon reads AAP and registers the lower
+  # bud's level with BlueZ as a battery provider. Pinned to an audited commit.
+  airpods-battery = pkgs.buildGoModule {
+    pname = "airpods-battery";
+    version = "0-unstable-2026-09-04";
+    src = pkgs.fetchFromGitHub {
+      owner = "AlwxSin";
+      repo = "airpods-battery";
+      rev = "c29f235e6dd45be208e6f850bb7fd8f40b3b6f10";
+      hash = "sha256-mY3NL6ptySsvPPxhqpiQu66+voxxbEWGUWmD5JD+YzI=";
+    };
+    vendorHash = "sha256-Ac63bZlBvCrhS7b8mk7aJdApI8UGtJxnZG35L37roGY=";
+    meta.mainProgram = "airpods-battery";
+  };
 in
 
 {
@@ -157,6 +173,24 @@ in
       Service = {
         ExecStart = "${lib.getExe pkgs.poweralertd} -s -i \"line power\"";
         Restart = "on-failure";
+      };
+    };
+
+    # AirPods battery into BlueZ, so bluetui shows it and poweralertd warns on
+    # it like any other device. Confined to D-Bus and Bluetooth sockets; the
+    # start limit stops it retrying forever when BlueZ refuses the provider.
+    airpods-battery = lib.recursiveUpdate onGraphical {
+      Unit = {
+        Description = "AirPods battery provider for BlueZ";
+        StartLimitIntervalSec = 60;
+        StartLimitBurst = 5;
+      };
+      Service = {
+        ExecStart = lib.getExe airpods-battery;
+        Restart = "on-failure";
+        RestartSec = 5;
+        NoNewPrivileges = true;
+        RestrictAddressFamilies = [ "AF_UNIX" "AF_BLUETOOTH" ];
       };
     };
 
