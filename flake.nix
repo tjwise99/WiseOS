@@ -2,22 +2,13 @@
   description = "WiseOS — NixOS and Home Manager configuration for the laptop";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    # claude-code ships several times a week; the nixos-26.05 branch backports
-    # it rarely and is stuck far behind. This input exists solely to float a few
-    # named packages forward (see unstableOverlay below) — nothing else follows
-    # it, so the eval-critical set stays wholly on 26.05. Tracks the -small
-    # channel rather than full unstable: it is Hydra-built (so its packages and
-    # deps are in the binary cache) but advances on a smaller gate, so it
-    # carries newer builds than nixpkgs-unstable does.
-    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable-small";
-
-    # Pinned to the matching release branch, and made to follow nixpkgs so both
-    # outputs below evaluate against one package set. A Home Manager release
-    # tracks a nixpkgs release; crossing them is the usual source of eval errors.
+    # master tracks nixos-unstable, and follows this flake's nixpkgs so both
+    # outputs below evaluate against one package set. Crossing a Home Manager
+    # branch with another nixpkgs branch is the usual source of eval errors.
     home-manager = {
-      url = "github:nix-community/home-manager/release-26.05";
+      url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -46,7 +37,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-unstable, home-manager, sops-nix, nixos-hardware, disko, ... }:
+  outputs = { self, nixpkgs, home-manager, sops-nix, nixos-hardware, disko, ... }:
     let
       system = "x86_64-linux";
       # A real file in the way of a link is moved aside to <name>.hm-backup
@@ -67,39 +58,8 @@
           "code"               # vscode.fhs — the FHS wrapper is named after its binary
         ];
 
-      # Replaces just the named packages with their unstable builds, keyed off
-      # whichever package set is being extended so it works for both the
-      # standalone pkgs below and the NixOS host's own set. The unstable import
-      # carries the same unfree predicate so the unfree ones evaluate. Each is a
-      # leaf application built against unstable's own libraries; anything in
-      # the 26.05 set that takes one as an input gets the unstable build, and
-      # no 26.05 system component does.
-      #
-      # discord: the packaged desktop core pins an OpenH264 build; the
-      # server-delivered client downloads its own and deletes the rest. When
-      # they disagree, H.264 streams show no video (error 2012). Drop this once
-      # nixos-26.05's discord loads the build the client downloads.
-      #
-      # claude-code's wrapper puts its alsa-lib on LD_LIBRARY_PATH, which every
-      # command it runs inherits. Unstable's alsa-lib needs a newer glibc than
-      # 26.05's nix-ld loader, so a prebuilt binary run under it (WiseKiosk's
-      # Playwright Chromium) fails to start. It takes 26.05's alsa-lib, which
-      # unstable's newer glibc loads.
-      unstableOverlay = _final: prev:
-        let
-          unstable = import nixpkgs-unstable {
-            inherit (prev.stdenv.hostPlatform) system;
-            config = { inherit allowUnfreePredicate; };
-          };
-        in
-        {
-          inherit (unstable) discord;
-          claude-code = unstable.claude-code.override { inherit (prev) alsa-lib; };
-        };
-
       pkgs = import nixpkgs {
         inherit system;
-        overlays = [ unstableOverlay ];
         config = { inherit allowUnfreePredicate; };
       };
 
@@ -126,7 +86,6 @@
         modules = hostModules ++ [
           {
             nixpkgs.config.allowUnfreePredicate = allowUnfreePredicate;
-            nixpkgs.overlays = [ unstableOverlay ];
           }
           sops-nix.nixosModules.sops
           home-manager.nixosModules.home-manager

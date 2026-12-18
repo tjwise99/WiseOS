@@ -167,13 +167,10 @@ entries to a system Nix did not build.
 
 ## Pinning
 
-`nixpkgs` is `nixos-26.05` and `home-manager` is `release-26.05`. These move together — a Home
-Manager release tracks a nixpkgs release, and crossing them is the ordinary cause of evaluation
-errors. `home-manager` follows this flake's `nixpkgs` so only one package set is ever in play.
-
-The one exception is `nixpkgs-unstable`, which nothing follows. `unstableOverlay` in `flake.nix`
-lifts a short list of leaf applications from it, each with the reason and the condition for moving
-it back to 26.05.
+`nixpkgs` is `nixos-unstable` and `home-manager` is its `master` branch, which tracks it. Home
+Manager follows this flake's `nixpkgs`, so only one package set is ever in play; crossing a Home
+Manager branch with another nixpkgs branch is the ordinary cause of evaluation errors. Nothing moves
+until `flake.lock` is updated, and a bad update rolls back to the previous generation.
 
 `stateVersion` in both configs records the release whose defaults they were written against. It is
 not a version to bump for freshness; changing it opts into changed stateful defaults.

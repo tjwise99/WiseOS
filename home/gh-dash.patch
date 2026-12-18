@@ -1,8 +1,8 @@
 diff --git a/internal/config/parser.go b/internal/config/parser.go
-index 96a2283..8fcd35d 100644
+index f8b1cc5..ca3d7a1 100644
 --- a/internal/config/parser.go
 +++ b/internal/config/parser.go
-@@ -170,6 +170,7 @@ type IssuesLayoutConfig struct {
+@@ -172,6 +172,7 @@ type IssuesLayoutConfig struct {
  	CreatedAt   ColumnConfig `yaml:"createdAt,omitempty"`
  	State       ColumnConfig `yaml:"state,omitempty"`
  	Repo        ColumnConfig `yaml:"repo,omitempty"`
@@ -10,9 +10,9 @@ index 96a2283..8fcd35d 100644
  	Title       ColumnConfig `yaml:"title,omitempty"`
  	Creator     ColumnConfig `yaml:"creator,omitempty"`
  	CreatorIcon ColumnConfig `yaml:"creatorIcon,omitempty"`
-@@ -401,6 +402,9 @@ func (parser ConfigParser) getDefaultConfig() Config {
- 					Repo: ColumnConfig{
- 						Width: utils.IntPtr(15),
+@@ -419,6 +420,9 @@ func (parser ConfigParser) getDefaultConfig() Config {
+ 					Reactions: ColumnConfig{
+ 						Width: utils.IntPtr(6),
  					},
 +					Milestone: ColumnConfig{
 +						Width: utils.IntPtr(20),
@@ -21,33 +21,33 @@ index 96a2283..8fcd35d 100644
  						Width: utils.IntPtr(10),
  					},
 diff --git a/internal/config/testdata/global-config.golden.yml b/internal/config/testdata/global-config.golden.yml
-index 5c5f2ee..0527348 100644
+index a3d2e96..9478dee 100644
 --- a/internal/config/testdata/global-config.golden.yml
 +++ b/internal/config/testdata/global-config.golden.yml
-@@ -80,6 +80,8 @@ defaults:
+@@ -84,6 +84,8 @@ defaults:
          width: 5
        repo:
          width: 15
 +      milestone:
 +        width: 20
-       creator:
-         width: 10
-       creatorIcon:
+       linkedPrs:
+         width: 3
+       comments:
 diff --git a/internal/config/testdata/merged-config.golden.yml b/internal/config/testdata/merged-config.golden.yml
-index ea1cc2e..3e13290 100644
+index 0eeaa43..846c53a 100644
 --- a/internal/config/testdata/merged-config.golden.yml
 +++ b/internal/config/testdata/merged-config.golden.yml
-@@ -71,6 +71,8 @@ defaults:
+@@ -75,6 +75,8 @@ defaults:
          width: 5
        repo:
          width: 15
 +      milestone:
 +        width: 20
-       creator:
-         width: 10
-       creatorIcon:
+       linkedPrs:
+         width: 3
+       comments:
 diff --git a/internal/data/issueapi.go b/internal/data/issueapi.go
-index 9fa1763..2bd9cd5 100644
+index ddc47b9..7a2dc86 100644
 --- a/internal/data/issueapi.go
 +++ b/internal/data/issueapi.go
 @@ -3,6 +3,9 @@ package data
@@ -60,10 +60,10 @@ index 9fa1763..2bd9cd5 100644
  	"time"
  
  	"charm.land/log/v2"
-@@ -30,6 +33,50 @@ type IssueData struct {
- 	Comments          IssueComments  `graphql:"comments(last: 15)"`
- 	Reactions         IssueReactions `graphql:"reactions(first: 1)"`
- 	Labels            IssueLabels    `graphql:"labels(first: 20)"`
+@@ -33,6 +36,50 @@ type IssueData struct {
+ 	IssueType         *IssueType
+ 	// LinkedPrs is the open and merged PRs that will close the issue when merged, or that closed it.
+ 	LinkedPrs LinkedPullRequests `graphql:"closedByPullRequestsReferences(first: 10)"`
 +
 +	// BlockedBy counts *open* blockers, so an issue whose every blocker has closed reports zero.
 +	IssueDependenciesSummary struct {
@@ -110,8 +110,8 @@ index 9fa1763..2bd9cd5 100644
 +	return milestoneLess(a.Milestone, b.Milestone)
  }
  
- type IssueComments struct {
-@@ -99,6 +146,255 @@ func makeIssuesQuery(query string) string {
+ type LinkedPullRequests struct {
+@@ -136,6 +183,255 @@ func makeIssuesQuery(query string) string {
  	return fmt.Sprintf("is:issue archived:false %s sort:updated", query)
  }
  
@@ -367,7 +367,7 @@ index 9fa1763..2bd9cd5 100644
  func FetchIssues(query string, limit int, pageInfo *PageInfo) (IssuesResponse, error) {
  	var err error
  	if client == nil {
-@@ -109,6 +405,20 @@ func FetchIssues(query string, limit int, pageInfo *PageInfo) (IssuesResponse, e
+@@ -146,6 +442,20 @@ func FetchIssues(query string, limit int, pageInfo *PageInfo) (IssuesResponse, e
  		return IssuesResponse{}, err
  	}
  
@@ -404,18 +404,18 @@ index f8ca6a0..62ef497 100644
  		m.renderViewButton(config.IssuesView),
  		lipgloss.NewStyle().Background(ctx.Styles.Common.FooterStyle.GetBackground()).Foreground(
 diff --git a/internal/tui/components/issuerow/issuerow.go b/internal/tui/components/issuerow/issuerow.go
-index e7cf4ec..711b587 100644
+index afebf96..d8954bf 100644
 --- a/internal/tui/components/issuerow/issuerow.go
 +++ b/internal/tui/components/issuerow/issuerow.go
-@@ -23,6 +23,7 @@ func (issue *Issue) ToTableRow() table.Row {
+@@ -25,6 +25,7 @@ func (issue *Issue) ToTableRow(isSelected bool) table.Row {
  	return table.Row{
  		issue.renderStatus(),
  		issue.renderRepoName(),
 +		issue.renderMilestone(),
- 		issue.renderTitle(),
+ 		issue.renderTitle(isSelected),
  		issue.renderOpenedBy(),
  		issue.renderAssignees(),
-@@ -33,6 +34,10 @@ func (issue *Issue) ToTableRow() table.Row {
+@@ -36,6 +37,10 @@ func (issue *Issue) ToTableRow(isSelected bool) table.Row {
  	}
  }
  
@@ -427,7 +427,7 @@ index e7cf4ec..711b587 100644
  	return components.GetIssueTextStyle(issue.Ctx)
  }
 diff --git a/internal/tui/components/issuessection/issuessection.go b/internal/tui/components/issuessection/issuessection.go
-index f421664..16cf1f3 100644
+index d0dd63b..a3baf48 100644
 --- a/internal/tui/components/issuessection/issuessection.go
 +++ b/internal/tui/components/issuessection/issuessection.go
 @@ -3,6 +3,7 @@ package issuessection
@@ -451,7 +451,7 @@ index f421664..16cf1f3 100644
  			m.TotalCount = msg.TotalCount
  			m.SetIsLoading(false)
  			m.PageInfo = &msg.PageInfo
-@@ -197,6 +204,7 @@ func GetSectionColumns(
+@@ -198,6 +205,7 @@ func GetSectionColumns(
  	)
  	stateLayout := config.MergeColumnConfigs(dLayout.State, sLayout.State)
  	repoLayout := config.MergeColumnConfigs(dLayout.Repo, sLayout.Repo)
@@ -459,7 +459,7 @@ index f421664..16cf1f3 100644
  	titleLayout := config.MergeColumnConfigs(dLayout.Title, sLayout.Title)
  	creatorLayout := config.MergeColumnConfigs(dLayout.Creator, sLayout.Creator)
  	assigneesLayout := config.MergeColumnConfigs(
-@@ -223,6 +231,12 @@ func GetSectionColumns(
+@@ -225,6 +233,12 @@ func GetSectionColumns(
  			Width:  repoLayout.Width,
  			Hidden: repoLayout.Hidden,
  		},
@@ -473,10 +473,10 @@ index f421664..16cf1f3 100644
  			Title:  "Title",
  			Grow:   utils.BoolPtr(true),
 diff --git a/internal/tui/ui.go b/internal/tui/ui.go
-index eb3c714..abfdf8d 100644
+index 5a7270a..7fa936f 100644
 --- a/internal/tui/ui.go
 +++ b/internal/tui/ui.go
-@@ -1635,26 +1635,24 @@ func (m *Model) switchSelectedView() tea.Cmd {
+@@ -1585,26 +1585,24 @@ func (m *Model) switchSelectedView() tea.Cmd {
  		m.notificationView.ClearSubject()
  	}
  

@@ -260,18 +260,18 @@ in
     mesa
     libGL
     alsa-lib
-    xorg.libX11
-    xorg.libXcomposite
-    xorg.libXdamage
-    xorg.libXext
-    xorg.libXfixes
-    xorg.libXrandr
-    xorg.libxcb
-    xorg.libXrender
-    xorg.libXtst
-    xorg.libXi
-    xorg.libXScrnSaver
-    xorg.libxshmfence
+    libx11
+    libxcomposite
+    libxdamage
+    libxext
+    libxfixes
+    libxrandr
+    libxcb
+    libxrender
+    libxtst
+    libxi
+    libxscrnsaver
+    libxshmfence
   ];
 
   # Rootful docker for local container builds. The `docker` group on the wise
