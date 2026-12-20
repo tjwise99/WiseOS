@@ -17,3 +17,7 @@ check-secrets:
 [doc('Install a host over SSH onto a machine booted from the NixOS installer — e.g. just install-host wise-p14s root@<address>')]
 install-host host target *args:
     nix run .#install-host -- {{host}} {{target}} {{args}}
+
+[doc('Open the ScummVM launcher, or pass a target to start that game — e.g. just pajama-sam pajama2-win-us')]
+pajama-sam *args:
+    nix run --inputs-from . nixpkgs#scummvm -- {{args}}
