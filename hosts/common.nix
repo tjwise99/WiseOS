@@ -160,6 +160,13 @@ in
   # The module's defaults add foot, wmenu and swaylock, which only clutter the
   # launcher; what Sway's config runs is in home/graphical-session.nix.
   programs.sway.extraPackages = [ ];
+  # The screencast portal looks for its chooser on its own unit's PATH, which
+  # holds none of its built-in choices, so screen and window sharing fail
+  # before asking. It is pointed at the session's launcher instead.
+  xdg.portal.wlr.settings.screencast = {
+    chooser_type = "dmenu";
+    chooser_cmd = "${lib.getExe pkgs.rofi} -dmenu -p Share";
+  };
   # hyprlock authenticates through PAM and falls back to su without this service.
   # Its package is Home Manager's; the NixOS module would also turn hypridle on.
   security.pam.services.hyprlock = { };
