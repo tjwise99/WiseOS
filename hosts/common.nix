@@ -415,6 +415,9 @@ in
     };
   };
   environment.variables.NH_ELEVATION_STRATEGY = "pkexec";
+  # nixpkgs makes the setuid pkexec wrapper opt-in; without it pkexec refuses
+  # to run, so nh and every other elevation through polkit fail.
+  security.polkit.enablePkexecWrapper = true;
 
   # Hard-links identical files across store paths. A timer rather than
   # auto-optimise-store, which pays the cost inside every build.
