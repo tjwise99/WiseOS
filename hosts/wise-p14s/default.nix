@@ -22,15 +22,16 @@
   # login, which a fingerprint cannot.
   security.pam.services.greetd.fprintAuth = false;
 
-  # Disabled: the battery charges to 100%.
+  # Disabled, so the battery charges to 100%: a capacity calibration needs the
+  # full range. Uncomment to hold it between 75% and 80% for longevity. The
+  # firmware keeps the last thresholds written, so disabling this on a machine
+  # that ran it also takes writing 100 to charge_control_end_threshold and 0 to
+  # charge_control_start_threshold by hand.
   #
-  # Battery longevity: charge only when below 75% and stop at 80%, held by the
-  # firmware. thinkpad_acpi adds the threshold files after the battery's udev
-  # add event, so a udev rule writes before they exist; this waits for them and
-  # fails visibly if they never appear. The end is written first so it never
-  # falls below the start. For a full charge before a trip, write 100 to
-  # charge_control_end_threshold by hand; the next boot, or restarting this
-  # unit, restores 80.
+  # thinkpad_acpi adds the threshold files after the battery's udev add event,
+  # so a udev rule writes before they exist; this waits for them and fails
+  # visibly if they never appear. The end is written first so it never falls
+  # below the start.
   # systemd.services.battery-charge-limit = {
   #   description = "Hold the battery between 75% and 80%";
   #   wantedBy = [ "multi-user.target" ];
