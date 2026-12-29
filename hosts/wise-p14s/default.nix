@@ -22,15 +22,15 @@
   # login, which a fingerprint cannot.
   security.pam.services.greetd.fprintAuth = false;
 
-  # Battery longevity: charge only when below 75% and stop at 80%, held by the
+  # Battery longevity: charge only when below 90% and stop at 95%, held by the
   # firmware. thinkpad_acpi adds the threshold files after the battery's udev
   # add event, so a udev rule writes before they exist; this waits for them and
   # fails visibly if they never appear. The end is written first so it never
   # falls below the start. For a full charge before a trip, write 100 to
   # charge_control_end_threshold by hand; the next boot, or restarting this
-  # unit, restores 80.
+  # unit, restores 95.
   systemd.services.battery-charge-limit = {
-    description = "Hold the battery between 75% and 80%";
+    description = "Hold the battery between 90% and 95%";
     wantedBy = [ "multi-user.target" ];
     # Skipped where the firmware declares no battery (a desktop, a VM). The
     # ACPI device exists from the kernel's own scan; BAT0 waits on a module.
@@ -46,8 +46,8 @@
         sleep 1
       done
       [ -e "$bat/charge_control_end_threshold" ] || { echo "thinkpad_acpi never added $bat/charge_control_* within 30 s" >&2; exit 1; }
-      echo 80 > "$bat/charge_control_end_threshold"
-      echo 75 > "$bat/charge_control_start_threshold"
+      echo 95 > "$bat/charge_control_end_threshold"
+      echo 90 > "$bat/charge_control_start_threshold"
     '';
   };
 }

@@ -128,8 +128,8 @@ cd ~/code/<project> && mise install && uv sync   # or npm ci, for a node_modules
 
 npm and Go refill their caches on the next build.
 
-**Check the battery limit.** The P14s charges only below 75% and stops at 80%; confirm the firmware
-took it — this should print `75` then `80`:
+**Check the battery limit.** The P14s charges only below 90% and stops at 95%; confirm the firmware
+took it — this should print `90` then `95`:
 
 ```sh
 cat /sys/class/power_supply/BAT0/charge_control_{start,end}_threshold
