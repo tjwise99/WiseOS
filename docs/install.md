@@ -128,6 +128,13 @@ cd ~/code/<project> && mise install && uv sync   # or npm ci, for a node_modules
 
 npm and Go refill their caches on the next build.
 
+**Check the battery limit.** The P14s charges only below 90% and stops at 95%; confirm the firmware
+took it — this should print `90` then `95`:
+
+```sh
+cat /sys/class/power_supply/BAT0/charge_control_{start,end}_threshold
+```
+
 **Update the firmware.** fwupd is on; a refurbished unit's BIOS and embedded controller are often
 behind, and Qualcomm wifi and suspend are where that shows. Lenovo publishes ThinkPad firmware
 through LVFS, but check that this model is listed before relying on it. Stay on AC power: a BIOS
