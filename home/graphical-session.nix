@@ -1,9 +1,8 @@
 { config, lib, pkgs, ... }:
 
 # The desktop: packages, links and session services for a machine with a screen.
-# Every NixOS host imports this, the WSL box does not. The links are whole
-# directories so a new script dropped into one is picked up without touching
-# this file, except a directory that also holds user data, which is linked per
+# The links are whole directories so a new script dropped into one is picked up
+# without touching this file, except a directory that also holds user data, which is linked per
 # file so the data stays out of the dotfiles repo. The cost of a whole-directory
 # link is that generated output lands in the dotfiles checkout too, which its
 # .gitignore and theme/README.md cover.
@@ -78,6 +77,10 @@ in
     # One file, not the directory: calcure keeps events.csv and tasks.csv beside it, and those stay out of the public dotfiles repo.
     "calcure/config.ini".source = link "calcure/config.ini";
   };
+
+  # The polkit agent (pkexec): polkit-gnome shows PAM's prompts, which is the
+  # fingerprint on a host with a reader and the password elsewhere.
+  services.polkit-gnome.enable = true;
 
   # Session programs are plain user services, so systemd is the one supervisor.
   # Each program's behaviour stays in its own linked config file.
