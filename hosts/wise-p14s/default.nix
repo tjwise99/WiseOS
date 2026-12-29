@@ -19,8 +19,10 @@
   security.pam.services.hyprlock.fprintAuth = false;
 
   # The greeter takes the password only: it is what unlocks gnome-keyring at
-  # login, which a fingerprint cannot.
-  security.pam.services.greetd.fprintAuth = false;
+  # login, which a fingerprint cannot. greetd's PAM stack is the login service's,
+  # so the setting goes there and covers TTY logins too. With it on, greetd's
+  # abandoned fingerprint prompt holds the reader and nothing else can claim it.
+  security.pam.services.login.fprintAuth = false;
 
   # Battery longevity: charge only when below 90% and stop at 95%, held by the
   # firmware. thinkpad_acpi adds the threshold files after the battery's udev
