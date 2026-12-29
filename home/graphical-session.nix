@@ -82,6 +82,13 @@ in
   # fingerprint on a host with a reader and the password elsewhere.
   services.polkit-gnome.enable = true;
 
+  # Mounts removable drives under /run/media when they are plugged in. The tray
+  # icon is off because it requires a tray.target, which this session lacks.
+  services.udiskie = {
+    enable = true;
+    tray = "never";
+  };
+
   # Session programs are plain user services, so systemd is the one supervisor.
   # Each program's behaviour stays in its own linked config file.
   systemd.user.services = {
