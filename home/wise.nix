@@ -1,12 +1,10 @@
 { config, lib, pkgs, ... }:
 
-# Everything every machine gets: the Ubuntu WSL box and the NixOS hosts. The
-# NixOS hosts add graphical-session.nix and the WSL box adds wsl.nix, chosen by the
-# imports in flake.nix. Nothing here may need X, a radio or particular hardware
-# — that belongs in hosts/.
+# The home without the desktop: packages, runtimes and the shared links. What
+# needs a screen is in graphical-session.nix; hardware and radios are in hosts/.
 #
-# home.username and home.homeDirectory are absent on purpose: flake.nix supplies
-# them per output, and the NixOS module derives them from users.users.wise.
+# home.username and home.homeDirectory are absent on purpose: the NixOS module
+# derives them from users.users.wise.
 
 let
   # ccstatusline is a bundled dist/ with no dependencies, so it is the npm
@@ -68,7 +66,7 @@ let
 in
 
 {
-  # The one definition of `link`, for graphical-session.nix and wsl.nix.
+  # The one definition of `link`, for graphical-session.nix too.
   lib.dotfiles.link = link;
 
   home.packages = with pkgs; [
@@ -79,6 +77,7 @@ in
     zenity               # backs SUDO_ASKPASS/SSH_ASKPASS in shell/env.sh
 
     claude-code
+    tmux                 # claude-spawn runs its detached sessions in it
 
     lazydocker
 
@@ -91,7 +90,7 @@ in
     mise                 # the pinned binary above; only for projects' own pins
     tree-sitter          # the CLI; nvim-treesitter compiles its parsers with it
 
-    # mason.nvim downloads and unpacks tool archives with these, on every host.
+    # mason.nvim downloads and unpacks tool archives with these.
     curl
     gnutar
     gzip
@@ -174,7 +173,7 @@ in
       force = true;
     };
 
-    # One path on every host for zshrc to read the plugins from.
+    # One stable path for zshrc to read the plugins from.
     "zsh/plugins".source = pkgs.linkFarm "zsh-plugins" [
       { name = "zsh-autosuggestions"; path = "${pkgs.zsh-autosuggestions}/share/zsh-autosuggestions"; }
       { name = "zsh-history-substring-search"; path = "${pkgs.zsh-history-substring-search}/share/zsh-history-substring-search"; }
@@ -206,17 +205,7 @@ in
   };
 
   # Ages out stale Claude Code scratch so the RAM-backed /tmp does not fill.
-  # %U is the numeric uid, which differs between the NixOS hosts and the WSL user.
   systemd.user.tmpfiles.rules = [ "e /tmp/claude-%U - - - am:3d" ];
-
-  # The one polkit agent, so every host authenticates root the same way
-  # (pkexec): polkit-gnome shows PAM's prompts, which is the fingerprint on a
-  # host with a reader and the password elsewhere. The one exception to "no X
-  # here": WSL reaches this file and no hosts/ entry, and WSLg supplies the
-  # display.
-  services.polkit-gnome.enable = true;
-
-  programs.home-manager.enable = true;
 
   # The checkout every link points into. Cloned over HTTPS because a fresh
   # machine has no SSH keys, with an SSH push URL on that clone so
@@ -247,9 +236,6 @@ in
       run ln -sfn "${checkout}/claude/settings.json" "$target"
     fi
   '';
-
-  # silence the news alerts that pop up when rebuilding
-  news.display = "silent";
 
   # The release whose defaults this config was written against. It is not a
   # version to bump for newness — changing it opts into changed defaults.
