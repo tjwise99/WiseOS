@@ -89,6 +89,7 @@ in
     neovim
     mise                 # the pinned binary above; only for projects' own pins
     tree-sitter          # the CLI; nvim-treesitter compiles its parsers with it
+    nixd                 # Nix code intelligence; Mason does not package it
 
     # mason.nvim downloads and unpacks tool archives with these.
     curl
