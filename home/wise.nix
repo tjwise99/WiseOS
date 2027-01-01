@@ -103,6 +103,7 @@ in
     gitleaks
     gh
     jq
+    openssl
     just
     ripgrep
     fzf
