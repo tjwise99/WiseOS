@@ -114,6 +114,9 @@ in
   systemd.tmpfiles.rules = [
     "d ${dirOf greeterWallpaper} 0755 wise users -"
     "d /var/cache/nwg-hello 0755 greeter greeter -"
+    # Ages out stale Claude Code scratch so /tmp does not fill.
+    # As root, because containers leave root-owned files in it.
+    "e /tmp/claude-1000 - - - am:3d"
   ];
 
   # The same look for the session's GTK apps, in both places GTK reads it.
