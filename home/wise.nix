@@ -206,9 +206,6 @@ in
     Install.WantedBy = [ "timers.target" ];
   };
 
-  # Ages out stale Claude Code scratch so the RAM-backed /tmp does not fill.
-  systemd.user.tmpfiles.rules = [ "e /tmp/claude-%U - - - am:3d" ];
-
   # The checkout every link points into. Cloned over HTTPS because a fresh
   # machine has no SSH keys, with an SSH push URL on that clone so
   # tools/sync.sh can push once a key exists. A failed clone, such as an
